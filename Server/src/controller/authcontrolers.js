@@ -59,6 +59,7 @@ const register = async (req, res) => {
       email,
       password: hashedPassword,
       photo: photoUrl,
+      role : "user"
     });
 
     // 6. Generate JWT
@@ -89,6 +90,7 @@ const register = async (req, res) => {
         name: user.name,
         email: user.email,
         photo: user.photo,
+        role:user.role
       
       },
     });

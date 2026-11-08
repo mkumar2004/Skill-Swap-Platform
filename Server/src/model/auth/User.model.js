@@ -25,30 +25,7 @@ const usersShema = new mongoose.Schema({
     photo:{
        type:String,
        default:""
-    },
-    role :{
-        type:String ,
-        enum:["user","admin"],
-        default:"user",
-
-    },
-    location:{
-        type:String ,
-        
-    },
-    profileVisibility:{
-         type:String ,
-        enum:["public","private"],
-        default:"public",
-    },
-    skillsOffered: { 
-        type: [String], 
-        default: [], 
-    }, 
-    skillsWanted: { 
-        type: [String], 
-        default: [], 
-    },     
+    },  
    },
    { timestamps:true}
 );
