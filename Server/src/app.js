@@ -5,7 +5,7 @@ const app = express();
 const helmet = require('helmet')
 const morgan = require('morgan')
 const authrRoutes = require('./router/authRoutes')
-const healthRoutes = require("./routes/health.routes.js")
+const healthRoutes = require("./router/health.routes.js")
 
 
 

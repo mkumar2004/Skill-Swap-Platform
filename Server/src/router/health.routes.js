@@ -1,6 +1,4 @@
-
-import { Router } from "express";
-
+const Router = require("express")
 const router = Router();
 
 function getHealthMetrics() {
@@ -56,4 +54,4 @@ router.get("/status", (req, res) => {
   });
 });
 
-export default router;
+module.exports = router

@@ -1,100 +1,83 @@
-const mongoose = require('mongoose')
+const mongoose = require("mongoose");
 
-const OrganizationSchema = new mongoose.Schema({
-
+const OrganizationSchema = new mongoose.Schema(
+  {
     name: {
-        type: String,
-        required: true,
-        trim: true
+      type: String,
+      required: true,
+      trim: true,
     },
-
     slug: {
-        type: String,
-        required: true,
-        unique: true,
-        lowercase: true,
-        trim: true
+      type: String,
+      required: true,
+      unique: true,
+      lowercase: true,
+      trim: true,
     },
-
     logo: {
-        type: String,
-        default: ""
+      type: String,
+      default: "",
+      trim: true,
     },
-
     description: {
-        type: String,
-        default: ""
+      type: String,
+      default: "",
+      trim: true,
     },
-
-    // Company Contact Details
     email: {
-        type: String,
-        required: true,
-        lowercase: true,
-        trim: true
+      type: String,
+      required: true,
+      lowercase: true,
+      trim: true,
+      match: [
+        /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/,
+        "Please enter a valid organization email address",
+      ],
     },
-
     phoneNo: {
-        type: String,
-        default: ""
+      type: String,
+      default: "",
+      trim: true,
     },
-
     website: {
-        type: String,
-        default: ""
+      type: String,
+      default: "",
+      trim: true,
     },
     address: {
-        street: { type: String, default: "" },
-        city: { type: String, default: "" },
-        state: { type: String, default: "" },
-        country: { type: String, default: "" },
-        postalCode: { type: String, default: "" }
+      street: { type: String, default: "", trim: true },
+      city: { type: String, default: "", trim: true },
+      state: { type: String, default: "", trim: true },
+      country: { type: String, default: "", trim: true },
+      postalCode: { type: String, default: "", trim: true },
     },
-
     industry: {
-        type: String,
-        default: ""
+      type: String,
+      default: "",
+      trim: true,
     },
-
     companySize: {
-        type: String,
-        enum: [
-            "1-10",
-            "11-50",
-            "51-200",
-            "201-500",
-            "501-1000",
-            "1000+"
-        ],
-        default: "1-10"
+      type: String,
+      enum: ["1-10", "11-50", "51-200", "201-500", "501-1000", "1000+"],
+      default: "1-10",
     },
-
     timezone: {
-        type: String,
-        default: "Asia/Kolkata"
+      type: String,
+      default: "Asia/Kolkata",
+      trim: true,
     },
-    profileVisibility:{
-         type:String ,
-        enum:["public","private"],
-        default:"public",
-    },
-
     status: {
-        type: String,
-        enum: ["active", "suspended", "pending"],
-        default: "active"
+      type: String,
+      enum: ["active", "suspended", "pending"],
+      default: "active",
+      index: true,
     },
+  },
+  {
+    timestamps: true,
+  }
+);
 
-    subscriptionPlan: {
-        type: String,
-        enum: ["free", "starter", "professional", "enterprise"],
-        default: "free"
-    },
-    isActive: {
-        type: Boolean,
-        default: true
-    }
+OrganizationSchema.index({ name: 1 });
 
-}, { timestamps: true })
-
-module.exports = mongoose.model("Organization", OrganizationSchema)
+module.exports = mongoose.model("Organization", OrganizationSchema);

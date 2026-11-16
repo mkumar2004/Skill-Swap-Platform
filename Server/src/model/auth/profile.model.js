@@ -1,77 +1,39 @@
-const mongoose = require('mongoose')
+const mongoose = require("mongoose");
 
-const ProfileSchema = new mongoose.Schema({
+const ProfileSchema = new mongoose.Schema(
+  {
     user: {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "User",
-        required: true,
-        unique: true
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+      unique: true,
+      index: true,
     },
-    organization: {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "Organization",
-        required: true,
-        index: true
-    },
-
     bio: {
-        type: String,
-        trim: true,
-        maxlength: 500,
-        default: ""
+      type: String,
+      trim: true,
+      maxlength: [500, "Bio cannot exceed 500 characters"],
+      default: "",
     },
-
     phoneNo: {
-        type: String,
-        trim: true,
-        default: ""
+      type: String,
+      trim: true,
+      default: "",
     },
-
-    department: {
-        type: String,
-        enum: [
-            "engineering",
-            "IT",
-            "development",
-            "sales",
-            "marketing",
-            "human_resources",
-            "finance",
-            "accounting",
-            "operations",
-            "customer_support",
-            "customer_success",
-            "business_development",
-            "product_management",
-            "project_management",
-            "quality_assurance",
-            "design",
-            "legal",
-            "administration",
-            "research_and_development",
-            "procurement",
-            "logistics",
-            "production",
-            "other"
-        ],
-        default: "other"
-    },
-
     location: {
-        city: { type: String, default: "" },
-        state: { type: String, default: "" },
-        country: { type: String, default: "" }
+      city: { type: String, default: "", trim: true },
+      state: { type: String, default: "", trim: true },
+      country: { type: String, default: "", trim: true },
     },
-
     language: {
-        type: String,
-        default: "en"
+      type: String,
+      default: "en",
+      trim: true,
     },
-    isActive: {
-        type: Boolean,
-        default: true
-    }
+  },
+  {
+    timestamps: true,
+  }
+);
 
-}, { timestamps: true })
-
-module.exports = mongoose.model("Profile", ProfileSchema)
+module.exports = mongoose.model("Profile", ProfileSchema);

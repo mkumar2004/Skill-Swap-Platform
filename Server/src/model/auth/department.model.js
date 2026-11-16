@@ -1,48 +1,39 @@
-const mongoose = require('mongoose')
+const mongoose = require("mongoose");
 
-const DepartmentSchema = new mongoose.Schema({
-
+const DepartmentSchema = new mongoose.Schema(
+  {
     organization: {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "Organization",
-        required: true,
-        index: true
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Organization",
+      required: true,
+      index: true,
     },
-
     name: {
-        type: String,
-        required: true,
-        trim: true
+      type: String,
+      required: true,
+      trim: true,
     },
-
     description: {
-        type: String,
-        trim: true,
-        default: ""
+      type: String,
+      trim: true,
+      default: "",
     },
-
     manager: {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "User",
-        default: null
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Membership",
+      default: null,
     },
-
-    employees: [{
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "User"
-    }],
-
     isActive: {
-        type: Boolean,
-        default: true
-    }
+      type: Boolean,
+      default: true,
+    },
+  },
+  {
+    timestamps: true,
+  }
+);
 
-}, { timestamps: true })
+// Prevent duplicate department names within the same organization
+DepartmentSchema.index({ organization: 1, name: 1 }, { unique: true });
 
-// Prevent duplicate department names within one company
-DepartmentSchema.index(
-    { organization: 1, name: 1 },
-    { unique: true }
-)
-
-module.exports = mongoose.model("Department", DepartmentSchema)
+module.exports = mongoose.model("Department", DepartmentSchema);
