@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 44 44" role="img" aria-labelledby="title">
+  <title id="title">Kairo</title>
+  <defs>
+    <linearGradient id="mark-gradient" x1="0" y1="0" x2="0.9" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#D1D5DB"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="42" height="42" rx="11" fill="url(#mark-gradient)" stroke="#FFFFFF" stroke-opacity="0.75" stroke-width="0.8"/>
+  <path d="M15.8 11.2V32.8M15.8 22.1L29.2 11.2M20.8 18.1L30.2 32.8" fill="none" stroke="#111318" stroke-width="2.45" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

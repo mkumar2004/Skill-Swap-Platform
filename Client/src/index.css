@@ -1,0 +1,146 @@
+@keyframes kairo-fade-scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes kairo-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes kairo-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes kairo-orbit-dash {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+
+@keyframes kairo-orbit-slow {
+  to {
+    stroke-dashoffset: -42;
+  }
+}
+
+@keyframes kairo-center-pulse {
+  0%, 100% {
+    transform: translate(-50%, -50%) scale(1);
+  }
+  50% {
+    transform: translate(-50%, -50%) scale(1.03);
+  }
+}
+
+@keyframes kairo-glow-breathe {
+  0%, 100% {
+    opacity: 0.65;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes kairo-node-float {
+  0%, 100% {
+    transform: translate(-50%, -50%) translateY(0px);
+    opacity: 0.85;
+  }
+  50% {
+    transform: translate(-50%, -50%) translateY(-3px);
+    opacity: 1;
+  }
+}
+
+.animate-kairo-fade-scale {
+  animation: kairo-fade-scale-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-kairo-fade-up {
+  animation: kairo-fade-up 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-kairo-fade-in {
+  animation: kairo-fade-in 0.45s ease-out both;
+}
+
+.animate-kairo-orbit-dash {
+  animation: kairo-orbit-dash 3.2s linear infinite;
+}
+
+.animate-kairo-orbit-slow {
+  animation: kairo-orbit-slow 8s linear infinite;
+}
+
+.animate-kairo-center-pulse {
+  animation: kairo-center-pulse 4.5s ease-in-out infinite;
+}
+
+.animate-kairo-glow-breathe {
+  animation: kairo-glow-breathe 6s ease-in-out infinite;
+}
+
+.animate-kairo-node-float {
+  animation: kairo-node-float 5s ease-in-out infinite;
+}
+
+@keyframes kairo-orbit-spin {
+  from {
+    transform: scaleY(0.6) rotate(0deg);
+  }
+  to {
+    transform: scaleY(0.6) rotate(360deg);
+  }
+}
+
+@keyframes kairo-orbit-counter-spin {
+  from {
+    transform: rotate(0deg) scaleY(1.666667);
+  }
+  to {
+    transform: rotate(-360deg) scaleY(1.666667);
+  }
+}
+
+.animate-kairo-orbit-spin {
+  animation: kairo-orbit-spin 30s linear infinite;
+}
+
+.animate-kairo-orbit-counter-spin {
+  animation: kairo-orbit-counter-spin 30s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-kairo-fade-scale,
+  .animate-kairo-fade-up,
+  .animate-kairo-fade-in,
+  .animate-kairo-orbit-dash,
+  .animate-kairo-orbit-slow,
+  .animate-kairo-center-pulse,
+  .animate-kairo-glow-breathe,
+  .animate-kairo-node-float,
+  .animate-kairo-orbit-spin,
+  .animate-kairo-orbit-counter-spin {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
