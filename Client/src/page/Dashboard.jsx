@@ -1,27 +1,40 @@
-import React from 'react'
-import ThemeToggle from '../components/ThemeToggle'
+import React from "react";
+import { useTheme } from "@/context/Themecontext";
+import Navbar from "@/components/landing/Navbar";
+import HeroSection from "@/components/landing/HeroSection";
+import TrustStrip from "@/components/landing/TrustStrip";
+import FeaturesSection from "@/components/landing/FeaturesSection";
+import ProductShowcase from "@/components/landing/ProductShowcase";
+import AISection from "@/components/landing/AISection";
+import WorkflowSection from "@/components/landing/WorkflowSection";
+import PricingSection from "@/components/landing/PricingSection";
+import FAQSection from "@/components/landing/FAQSection";
+import FinalCTA from "@/components/landing/FinalCTA";
+import Footer from "@/components/landing/Footer";
 
-function Dashboard() {
+export default function Dashboard() {
+  const { theme } = useTheme();
+  const isDark = theme === "dark";
+
   return (
-    <div className="min-h-screen bg-background text-foreground p-6">
-      <header className="flex items-center justify-between border-b pb-4 mb-6">
-        <h1 className="text-2xl font-bold">Dashboard</h1>
-        <div className="flex items-center gap-3">
-          
-          <ThemeToggle />
-        </div>
-      </header>
-
-      <main className="space-y-4">
-        <div className="p-4 rounded-lg border bg-card text-card-foreground shadow-sm">
-          <h2 className="text-lg font-semibold mb-2">Welcome to your Dashboard</h2>
-          <p className="text-sm text-muted-foreground">
-            Use the theme button in the top right to switch between light, dark, and system modes.
-          </p>
-        </div>
+    <div
+      className={`min-h-screen w-full overflow-x-hidden transition-colors duration-300 ${
+        isDark ? "bg-[#080808] text-[#F5F5F5]" : "bg-white text-[#111111]"
+      }`}
+    >
+      <Navbar />
+      <main>
+        <HeroSection />
+        <TrustStrip />
+        <FeaturesSection />
+        <ProductShowcase />
+        <AISection />
+        <WorkflowSection />
+        <PricingSection />
+        <FAQSection />
+        <FinalCTA />
       </main>
+      <Footer />
     </div>
-  )
+  );
 }
-
-export default Dashboard
