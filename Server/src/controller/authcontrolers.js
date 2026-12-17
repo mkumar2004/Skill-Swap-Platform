@@ -1,5 +1,7 @@
 const { cloudinary } = require("../Config/cloudinary");
 const authService = require("../services/auth.service");
+const registrationService = require("../services/registration.service");
+const portalService = require("../services/portal.service");
 
 // Helper to set HTTP-only cookie
 const setAuthCookie = (res, token) => {
@@ -16,52 +18,118 @@ const setAuthCookie = (res, token) => {
  */
 const register = async (req, res) => {
   try {
-    const { name, email, password, companyName } = req.body;
-
-    // Optional Cloudinary photo upload
-    let photoUrl = "";
-    if (req.file) {
-      try {
-        const result = await new Promise((resolve, reject) => {
-          const stream = cloudinary.uploader.upload_stream(
-            { folder: "crm/users" },
-            (error, result) => {
-              if (error) reject(error);
-              else resolve(result);
-            }
-          );
-          stream.end(req.file.buffer);
-        });
-        photoUrl = result.secure_url;
-      } catch (uploadErr) {
-        console.warn("Cloudinary upload failed or unconfigured, proceeding without photo:", uploadErr.message);
-      }
-    }
-
-    const result = await authService.registerUser({
+    const {
+      fullName,
       name,
       email,
       password,
-      photo: photoUrl,
+     
+      organizationName,
       companyName,
+    } = req.body;
+
+    const result = await registrationService.initiateRegistration({
+      fullName: fullName || name,
+      email,
+      password,
+      organizationName: organizationName || companyName,
     });
+
+    return res.status(200).json({
+      success: true,
+      message: "Verification code sent to your email",
+      data: result,
+    });
+  } catch (error) {
+    console.error("Registration error:", error.message);
+    return res.status(error.statusCode || 500).json({
+      success: false,
+      message: error.message || "Registration failed",
+    });
+  }
+};
+
+const registerIndividual = async (req, res) => {
+  try {
+    const { fullName, name, email, password } = req.body;
+
+    const result = await registrationService.initiateIndividualRegistration({
+      fullName: fullName || name,
+      email,
+      password,
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Verification code sent to your email",
+      data: result,
+    });
+  } catch (error) {
+    console.error("Individual registration error:", error.message);
+    return res.status(error.statusCode || 500).json({
+      success: false,
+      message: error.message || "Registration failed",
+    });
+  }
+};
+
+const verifyEmail = async (req, res) => {
+  try {
+    const { email, otp } = req.body;
+    const result = await registrationService.verifyEmailOtp({ email, otp });
 
     setAuthCookie(res, result.token);
 
     return res.status(201).json({
       success: true,
-      message: "Registration successful",
+      message: "Email verified and account created",
       user: result.user,
       organization: result.organization,
       membership: result.membership,
       token: result.token,
     });
   } catch (error) {
-    console.error("Registration error:", error);
-    const statusCode = error.statusCode || 500;
-    return res.status(statusCode).json({
+    console.error("Email verification error:", error.message);
+    return res.status(error.statusCode || 500).json({
       success: false,
-      message: error.message || "Registration failed",
+      message: error.message || "Email verification failed",
+    });
+  }
+};
+
+const resendVerification = async (req, res) => {
+  try {
+    const { email } = req.body;
+    const result = await registrationService.resendVerificationOtp({ email });
+
+    return res.status(200).json({
+      success: true,
+      message: "A new verification code has been sent to your email",
+      data: result,
+    });
+  } catch (error) {
+    console.error("Resend verification error:", error.message);
+    return res.status(error.statusCode || 500).json({
+      success: false,
+      message: error.message || "Failed to resend verification code",
+    });
+  }
+};
+
+const verificationStatus = async (req, res) => {
+  try {
+    const { email } = req.query;
+    const result = await registrationService.getVerificationStatus({ email });
+
+    return res.status(200).json({
+      success: true,
+      data: result,
+    });
+  } catch (error) {
+    console.error("Verification status error:", error.message);
+    return res.status(error.statusCode || 500).json({
+      success: false,
+      message: error.message || "Failed to check verification status",
     });
   }
 };
@@ -71,7 +139,7 @@ const register = async (req, res) => {
  */
 const login = async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const { email, password, organizationId } = req.body;
 
     if (!email || !password) {
       return res.status(400).json({
@@ -80,16 +148,73 @@ const login = async (req, res) => {
       });
     }
 
-    const result = await authService.loginUser({ email, password });
+    const normalizedEmail = String(email).trim().toLowerCase();
+    const result = await authService.loginUser({
+      email: normalizedEmail,
+      password,
+    });
+    const routing = portalService.resolvePortalRouting({
+      user: result.user,
+      memberships: result.memberships,
+      selectedOrganizationId: organizationId || null,
+    });
 
-    setAuthCookie(res, result.token);
+    const orgId =
+      routing.organization?._id || routing.organization?.id || null;
+    const activeMembership = (routing.availableMemberships || []).find(
+      (m) =>
+        String(m.organization?._id || m.organization?.id || m.organization) ===
+        String(orgId)
+    );
+
+    const accessToken = authService.generateAuthToken(result.user, {
+      accountType: routing.accountType,
+      role: routing.role,
+      organizationId: orgId ? String(orgId) : undefined,
+      membershipId: activeMembership?._id
+        ? String(activeMembership._id)
+        : undefined,
+    });
+
+    setAuthCookie(res, accessToken);
+
+    const availableOrganizations = (routing.availableMemberships || []).map(
+      (m) => ({
+        id: m.organization?._id || m.organization?.id || m.organization,
+        name: m.organization?.name || "",
+        slug: m.organization?.slug || "",
+        role: m.role?.name || m.role || "EMPLOYEE",
+        membershipId: m._id,
+      })
+    );
 
     return res.status(200).json({
       success: true,
       message: "Login successful",
-      user: result.user,
-      memberships: result.memberships,
-      token: result.token,
+      data: {
+        accessToken,
+        tokenType: "Bearer",
+        user: {
+          id: result.user.id || result.user._id,
+          fullName: result.user.name,
+          email: result.user.email,
+          accountType: routing.accountType,
+        },
+        role: routing.role,
+        portal: routing.portal,
+        redirectTo: routing.redirectTo,
+        organization: routing.organization
+          ? {
+              id: orgId,
+              name: routing.organization.name,
+              slug: routing.organization.slug,
+            }
+          : null,
+        requiresOrganizationSelection: routing.requiresOrganizationSelection,
+        ...(routing.requiresOrganizationSelection
+          ? { availableOrganizations }
+          : {}),
+      },
     });
   } catch (error) {
     console.error("Login error:", error);
@@ -255,9 +380,65 @@ const logout = async (req, res) => {
   });
 };
 
+const selectOrganization = async (req, res) => {
+  try {
+    const { organizationId } = req.body;
+    if (!organizationId) {
+      return res.status(400).json({
+        success: false,
+        message: "organizationId is required.",
+      });
+    }
+
+    const switched = await authService.switchOrganization({
+      userId: req.user._id,
+      organizationId,
+    });
+
+    const routing = portalService.resolvePortalRouting({
+      user: req.user,
+      memberships: [switched.membership],
+      selectedOrganizationId: organizationId,
+    });
+
+    const accessToken = authService.generateAuthToken(req.user, {
+      accountType: routing.accountType,
+      role: routing.role,
+      organizationId: String(organizationId),
+      membershipId: String(switched.membership._id),
+    });
+
+    setAuthCookie(res, accessToken);
+
+    return res.status(200).json({
+      success: true,
+      message: "Organization selected",
+      data: {
+        accessToken,
+        tokenType: "Bearer",
+        role: routing.role,
+        portal: routing.portal,
+        redirectTo: routing.redirectTo,
+        organization: switched.organization,
+      },
+    });
+  } catch (error) {
+    console.error("Select organization error:", error.message);
+    return res.status(error.statusCode || 500).json({
+      success: false,
+      message: error.message || "Failed to select organization",
+    });
+  }
+};
+
 module.exports = {
   register,
+  registerIndividual,
+  verifyEmail,
+  resendVerification,
+  verificationStatus,
   login,
+  selectOrganization,
   switchOrganization,
   getMe,
   invite,

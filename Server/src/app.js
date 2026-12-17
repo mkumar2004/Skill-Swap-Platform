@@ -22,7 +22,8 @@ app.use(cp());
 app.use(morgan("dev"));
 
 // api 
-app.use("/api/auth",authrRoutes);
+// app.use("/api/auth", authrRoutes);
+app.use("/api/v1/auth", authrRoutes);
 app.use("/api/v1/health", healthRoutes);
 
 app.get("/", (req, res) => {

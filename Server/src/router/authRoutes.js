@@ -4,7 +4,12 @@ const router = express.Router();
 const upload = require("../middleware/upload.middleware");
 const {
   register,
+  registerIndividual,
+  verifyEmail,
+  resendVerification,
+  verificationStatus,
   login,
+  selectOrganization,
   switchOrganization,
   getMe,
   invite,
@@ -20,11 +25,16 @@ const {
 
 // Public routes
 router.post("/register", upload.single("photo"), register);
+router.post("/register/individual", registerIndividual);
+router.post("/verify-email", verifyEmail);
+router.post("/resend-verification", resendVerification);
+router.get("/verification-status", verificationStatus);
 router.post("/login", login);
 router.post("/logout", logout);
 
 // Protected routes (require valid JWT)
 router.get("/me", authenticate, getMe);
+router.post("/select-organization", authenticate, selectOrganization);
 router.post("/switch-org", authenticate, switchOrganization);
 router.post("/invitations/accept", authenticate, acceptInvitation);
 

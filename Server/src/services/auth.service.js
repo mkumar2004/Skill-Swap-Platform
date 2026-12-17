@@ -14,11 +14,18 @@ const {
 const { createDefaultRolesForOrganization } = require("./role.service");
 
 /**
- * Generate JWT for authenticated user
+ * Generate JWT for authenticated user with role & portal claims.
  */
-function generateAuthToken(user) {
+function generateAuthToken(user, claims = {}) {
+  const payload = {
+    userId: user._id || user.id,
+    ...(claims.accountType ? { accountType: claims.accountType } : {}),
+    ...(claims.role ? { role: claims.role } : {}),
+    ...(claims.organizationId ? { organizationId: claims.organizationId } : {}),
+    ...(claims.membershipId ? { membershipId: claims.membershipId } : {}),
+  };
   return jwt.sign(
-    { userId: user._id },
+    payload,
     process.env.JWT_SECRET || "fallback_secret_change_me",
     { expiresIn: process.env.JWT_EXPIRES_IN || "7d" }
   );
@@ -531,12 +538,112 @@ async function acceptInvitation({ rawToken, userId }) {
   };
 }
 
+/**
+ * Register a pre-hashed user (used after email OTP verification).
+ */
+async function registerUserWithHash({ name, email, passwordHash, photo = "", companyName = null }) {
+  const normalizedEmail = email.toLowerCase().trim();
+  const existing = await User.findOne({ email: normalizedEmail });
+  if (existing) {
+    const error = new Error("Email already registered");
+    error.statusCode = 409;
+    throw error;
+  }
+
+  let session = null;
+  try {
+    session = await mongoose.startSession();
+    session.startTransaction();
+  } catch (err) {
+    session = null;
+  }
+
+  try {
+    const userDoc = new User({
+      name: name.trim(),
+      email: normalizedEmail,
+      passwordHash,
+      photo,
+    });
+
+    if (session) await userDoc.save({ session });
+    else await userDoc.save();
+
+    const profileDoc = new Profile({ user: userDoc._id });
+    if (session) await profileDoc.save({ session });
+    else await profileDoc.save();
+
+    let organization = null;
+    let membership = null;
+
+    if (companyName && companyName.trim()) {
+      const cleanName = companyName.trim();
+      let baseSlug = cleanName
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "");
+      if (!baseSlug) baseSlug = "company";
+
+      let slug = baseSlug;
+      let counter = 1;
+      while (await Organization.findOne({ slug })) {
+        slug = `${baseSlug}-${counter++}`;
+      }
+
+      const orgDoc = new Organization({
+        name: cleanName,
+        slug,
+        owner: userDoc._id,
+      });
+      if (session) await orgDoc.save({ session });
+      else await orgDoc.save();
+
+      const roleDocs = await createDefaultRolesForOrganization(orgDoc._id, session);
+      const ownerRole = roleDocs.find((r) => r.name === "OWNER");
+
+      const membershipDoc = new Membership({
+        user: userDoc._id,
+        organization: orgDoc._id,
+        role: ownerRole._id,
+        status: "active",
+      });
+      if (session) await membershipDoc.save({ session });
+      else await membershipDoc.save();
+
+      organization = { id: orgDoc._id, name: orgDoc.name, slug: orgDoc.slug };
+      membership = { id: membershipDoc._id, role: ownerRole.name, status: membershipDoc.status };
+    }
+
+    if (session) await session.commitTransaction();
+
+    const token = generateAuthToken(userDoc);
+    return {
+      user: {
+        id: userDoc._id,
+        name: userDoc.name,
+        email: userDoc.email,
+        photo: userDoc.photo,
+      },
+      organization,
+      membership,
+      token,
+    };
+  } catch (err) {
+    if (session) await session.abortTransaction();
+    throw err;
+  } finally {
+    if (session) session.endSession();
+  }
+}
+
 module.exports = {
   registerUser,
+  registerUserWithHash,
   loginUser,
   switchOrganization,
   inviteMember,
   acceptInvitation,
   hashToken,
+  generateAuthToken,
 };
 

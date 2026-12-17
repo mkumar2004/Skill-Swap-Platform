@@ -200,9 +200,22 @@ const requirePermission = (requiredPermissions, requireAll = false) => {
   };
 };
 
+const { isAdminEmail } = require("../config/admin.config");
+
+const requirePlatformAdmin = (req, res, next) => {
+  if (!req.user || !isAdminEmail(req.user.email)) {
+    return res.status(403).json({
+      success: false,
+      message: "Forbidden: Platform Admin access required.",
+    });
+  }
+  next();
+};
+
 module.exports = {
   authenticate,
   requireOrganization,
   requirePermission,
+  requirePlatformAdmin,
 };
 
