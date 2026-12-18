@@ -244,9 +244,9 @@ test("resolvePortalRouting routes Platform Admin, Individual, Owner, Admin, Empl
     user: { email: "emp@acme.com" },
     memberships: [{ organization: { id: "o1" }, role: { name: "Sales Executive" }, status: "active" }],
   });
-  assert.equal(empRoute.portal, "EMPLOYEE");
+  assert.equal(empRoute.portal, "INDIVIDUAL");
   assert.equal(empRoute.role, "EMPLOYEE");
-  assert.equal(empRoute.redirectTo, "/employee/dashboard");
+  assert.equal(empRoute.redirectTo, "/individual/dashboard");
 
   // 6. Multi-Org selection
   const multiRoute = resolvePortalRouting({

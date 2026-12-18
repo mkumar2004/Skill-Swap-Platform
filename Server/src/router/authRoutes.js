@@ -10,6 +10,8 @@ const {
   verificationStatus,
   login,
   selectOrganization,
+  forgotPassword,
+  resetPassword,
   switchOrganization,
   getMe,
   invite,
@@ -28,7 +30,10 @@ router.post("/register", upload.single("photo"), register);
 router.post("/register/individual", registerIndividual);
 router.post("/verify-email", verifyEmail);
 router.post("/resend-verification", resendVerification);
+router.post("/verification-status", verificationStatus);
 router.get("/verification-status", verificationStatus);
+router.post("/forgot-password", forgotPassword);
+router.post("/reset-password", resetPassword);
 router.post("/login", login);
 router.post("/logout", logout);
 

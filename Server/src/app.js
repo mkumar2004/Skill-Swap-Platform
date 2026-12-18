@@ -12,7 +12,7 @@ const healthRoutes = require("./router/health.routes.js")
 
 app.use(
   cors({
-    origin: "http://localhost:5174",
+    origin: process.env.APP_URL,
     credentials: true,
   })
 );

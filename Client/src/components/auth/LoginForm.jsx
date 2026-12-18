@@ -1,27 +1,53 @@
-import React, { useState } from "react";
-import { Link } from "react-router-dom";
+import React, { useState, useEffect } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useDispatch } from "react-redux";
 import { Mail, Lock, Eye, EyeOff, ArrowRight, ShieldCheck, Check } from "lucide-react";
 import KairoLogo from "@/components/ui/Logo";
 import ForgotPasswordModal from "@/components/auth/ForgotPasswordModal";
+import ResetPasswordModal from "@/components/auth/ResetPasswordModal";
 import { useTheme } from "../../context/Themecontext";
+import { useLoginMutation } from "@/management/api/authApi";
+import { setCredentials } from "@/management/slices/authSlice";
 
 export default function LoginForm() {
   const { theme } = useTheme();
   const isDark = theme === "dark";
+  const navigate = useNavigate();
+  const dispatch = useDispatch();
+  const [searchParams] = useSearchParams();
+  const resetToken = searchParams.get("token") || "";
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [keepSignedIn, setKeepSignedIn] = useState(true);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
   const [isForgotOpen, setIsForgotOpen] = useState(false);
+  const [isResetOpen, setIsResetOpen] = useState(Boolean(resetToken));
 
-  const handleSubmit = (e) => {
+  const [login, { isLoading: isSubmitting }] = useLoginMutation();
+
+  useEffect(() => {
+    if (resetToken) setIsResetOpen(true);
+  }, [resetToken]);
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    setIsSubmitting(true);
-    // Preserve form submission hook for authentication integration
-    setTimeout(() => {
-      setIsSubmitting(false);
-    }, 300);
+    setErrorMessage("");
+    try {
+      const res = await login({ email, password }).unwrap();
+      const payload = res?.data || res;
+      dispatch(setCredentials(payload));
+      const target = payload?.redirectTo || "/individual/dashboard";
+      navigate(target, { replace: true });
+    } catch (err) {
+      setErrorMessage(
+        err?.data?.message ||
+          (err?.status === "FETCH_ERROR"
+            ? "Unable to connect to the server. Please check your connection or CORS settings."
+            : "Invalid email or password. Please try again.")
+      );
+    }
   };
 
   return (
@@ -58,6 +84,18 @@ export default function LoginForm() {
       </div>
 
       {/* Form */}
+      {errorMessage && (
+        <div
+          role="alert"
+          className={`mt-5 rounded-xl border px-3.5 py-2.5 text-[12.5px] ${
+            isDark
+              ? "border-red-500/30 bg-red-500/10 text-red-300"
+              : "border-red-200 bg-red-50 text-red-700"
+          }`}
+        >
+          {errorMessage}
+        </div>
+      )}
       <form onSubmit={handleSubmit} className="mt-8 space-y-5">
         {/* Work email */}
         <div
@@ -234,6 +272,11 @@ export default function LoginForm() {
         isOpen={isForgotOpen}
         onClose={() => setIsForgotOpen(false)}
         initialEmail={email}
+      />
+      <ResetPasswordModal
+        isOpen={isResetOpen}
+        onClose={() => setIsResetOpen(false)}
+        token={resetToken}
       />
     </div>
   );

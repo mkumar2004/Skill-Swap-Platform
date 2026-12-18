@@ -1,8 +1,22 @@
 import React, { useState, useMemo } from "react";
-import { Link } from "react-router-dom";
-import { User, Mail, Lock, Eye, EyeOff, ArrowRight, Check } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
+import {
+  User,
+  Mail,
+  Lock,
+  Eye,
+  EyeOff,
+  ArrowRight,
+  Check,
+  Building2,
+} from "lucide-react";
 import KairoLogo from "@/components/ui/Logo";
+import VerifyEmailModal from "@/components/auth/VerifyEmailModal";
 import { useTheme } from "../../context/Themecontext";
+import {
+  useRegisterMutation,
+  useRegisterIndividualMutation,
+} from "@/management/api/authApi";
 
 function getPasswordStrength(password) {
   if (!password) return 0;
@@ -18,30 +32,82 @@ export default function RegisterForm() {
   const { theme } = useTheme();
   const isDark = theme === "dark";
 
+  const navigate = useNavigate();
+  const [registrationType, setRegistrationType] = useState("organization");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
+  const [organizationName, setOrganizationName] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [agreedToTerms, setAgreedToTerms] = useState(true);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [isVerifyOpen, setIsVerifyOpen] = useState(false);
+
+  const [registerOrg, { isLoading: isOrgLoading }] = useRegisterMutation();
+  const [registerInd, { isLoading: isIndLoading }] =
+    useRegisterIndividualMutation();
+  const isSubmitting = isOrgLoading || isIndLoading;
 
   const strength = useMemo(() => getPasswordStrength(password), [password]);
 
-  const handleSubmit = (e) => {
+  const handleTypeChange = (type) => {
+    if (type === registrationType) return;
+    setRegistrationType(type);
+    setOrganizationName("");
+    setPassword("");
+    setConfirmPassword("");
+    setErrorMessage("");
+  };
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (password !== confirmPassword || !agreedToTerms) return;
-    setIsSubmitting(true);
-    setTimeout(() => {
-      setIsSubmitting(false);
-    }, 300);
+    setErrorMessage("");
+
+    if (registrationType === "organization" && !organizationName.trim()) {
+      setErrorMessage("Organization name is required.");
+      return;
+    }
+    if (password !== confirmPassword) {
+      setErrorMessage("Passwords do not match.");
+      return;
+    }
+    if (!agreedToTerms) {
+      setErrorMessage("Please agree to the Terms of Service and Privacy Policy.");
+      return;
+    }
+
+    try {
+      if (registrationType === "individual") {
+        await registerInd({
+          fullName: fullName.trim(),
+          email: email.trim(),
+          password,
+        }).unwrap();
+      } else {
+        await registerOrg({
+          fullName: fullName.trim(),
+          email: email.trim(),
+          password,
+          organizationName: organizationName.trim(),
+        }).unwrap();
+      }
+      setIsVerifyOpen(true);
+    } catch (err) {
+      setErrorMessage(
+        err?.data?.message ||
+          (err?.status === "FETCH_ERROR"
+            ? "Unable to connect to the server. Please check your connection or CORS settings."
+            : "Registration failed. Please check your details.")
+      );
+    }
   };
 
   return (
     <div className="w-full max-w-[455px]">
       {/* Logo container */}
       <div
-        className={`animate-kairo-fade-scale mx-auto mb-6 flex h-14 w-14 items-center justify-center rounded-2xl border transition-all duration-300 hover:scale-105 ${
+        className={`animate-kairo-fade-scale mx-auto mb-3.5 flex h-11 w-11 items-center justify-center rounded-xl border transition-all duration-300 hover:scale-105 ${
           isDark
             ? "border-white/10 bg-[#141414] shadow-[0_0_20px_rgba(255,255,255,0.03)]"
             : "border-[#E5E5E9] bg-white shadow-sm"
@@ -49,7 +115,7 @@ export default function RegisterForm() {
       >
         <KairoLogo
           variant="icon"
-          className={`h-8 w-8 rounded-lg transition-all duration-300 ${isDark ? "" : "invert"}`}
+          className={`h-6 w-6 rounded-md transition-all duration-300 ${isDark ? "" : "invert"}`}
         />
       </div>
 
@@ -57,7 +123,7 @@ export default function RegisterForm() {
       <div className="text-center">
         <h2
           style={{ animationDelay: "80ms" }}
-          className={`animate-kairo-fade-up text-[26px] font-semibold tracking-tight transition-colors duration-300 ${
+          className={`animate-kairo-fade-up text-[22px] font-semibold tracking-tight transition-colors duration-300 ${
             isDark ? "text-[#F5F5F5]" : "text-[#111111]"
           }`}
         >
@@ -65,7 +131,7 @@ export default function RegisterForm() {
         </h2>
         <p
           style={{ animationDelay: "160ms" }}
-          className={`animate-kairo-fade-up mt-1.5 text-[13.5px] transition-colors duration-300 ${
+          className={`animate-kairo-fade-up mt-1 text-[13px] transition-colors duration-300 ${
             isDark ? "text-[#A1A1AA]" : "text-[#66666F]"
           }`}
         >
@@ -73,8 +139,84 @@ export default function RegisterForm() {
         </p>
       </div>
 
+      {/* Registration Type Selector */}
+      <div className="mt-4 grid grid-cols-2 gap-2.5">
+        {[
+          {
+            id: "individual",
+            title: "Individual",
+            description: "Personal workspace",
+            Icon: User,
+          },
+          {
+            id: "organization",
+            title: "Organization",
+            description: "Team & company CRM",
+            Icon: Building2,
+          },
+        ].map(({ id, title, description, Icon }) => {
+          const selected = registrationType === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => handleTypeChange(id)}
+              aria-pressed={selected}
+              className={`flex items-start gap-2.5 rounded-xl border p-2.5 text-left transition-all duration-200 ${
+                selected
+                  ? isDark
+                    ? "border-white/40 bg-[#161618] text-[#F5F5F5]"
+                    : "border-[#111111] bg-white text-[#111111] shadow-xs"
+                  : isDark
+                    ? "border-[#27272A] bg-[#111111] text-[#A1A1AA] hover:border-zinc-700"
+                    : "border-[#E5E5E9] bg-[#FAFAFA] text-[#66666F] hover:border-zinc-300"
+              }`}
+            >
+              <div
+                className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors ${
+                  selected
+                    ? isDark
+                      ? "border-white/20 bg-white text-black"
+                      : "border-[#111111] bg-[#111111] text-white"
+                    : isDark
+                      ? "border-[#27272A] bg-[#161616] text-[#A1A1AA]"
+                      : "border-[#E5E5E9] bg-white text-[#55555F]"
+                }`}
+              >
+                <Icon className="h-4 w-4" />
+              </div>
+              <div>
+                <p className="text-[13px] font-semibold leading-tight">
+                  {title}
+                </p>
+                <p
+                  className={`mt-0.5 text-[11.5px] ${
+                    isDark ? "text-[#A1A1AA]" : "text-[#66666F]"
+                  }`}
+                >
+                  {description}
+                </p>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {errorMessage && (
+        <div
+          role="alert"
+          className={`mt-4 rounded-xl border px-3.5 py-2.5 text-[12.5px] ${
+            isDark
+              ? "border-red-500/30 bg-red-500/10 text-red-300"
+              : "border-red-200 bg-red-50 text-red-700"
+          }`}
+        >
+          {errorMessage}
+        </div>
+      )}
+
       {/* Form */}
-      <form onSubmit={handleSubmit} className="mt-7 space-y-4">
+      <form onSubmit={handleSubmit} className="mt-3.5 space-y-2.5">
         {/* Full name */}
         <div
           style={{ animationDelay: "230ms" }}
@@ -102,7 +244,7 @@ export default function RegisterForm() {
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               placeholder="Alex Morgan"
-              className={`h-[53px] w-full rounded-xl border pl-10 pr-3.5 text-[13.5px] outline-none transition-colors duration-300 ${
+              className={`h-10 w-full rounded-xl border pl-10 pr-3.5 text-[13px] outline-none transition-colors duration-300 ${
                 isDark
                   ? "border-[#27272A] bg-[#111111] text-[#F5F5F5] placeholder:text-zinc-500 focus:border-white/25 focus:bg-[#161616]"
                   : "border-[#E5E5E9] bg-white text-[#111111] placeholder:text-[#66666F]/70 focus:border-[#111111]/30"
@@ -138,7 +280,7 @@ export default function RegisterForm() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@company.com"
-              className={`h-[53px] w-full rounded-xl border pl-10 pr-3.5 text-[13.5px] outline-none transition-colors duration-300 ${
+              className={`h-10 w-full rounded-xl border pl-10 pr-3.5 text-[13px] outline-none transition-colors duration-300 ${
                 isDark
                   ? "border-[#27272A] bg-[#111111] text-[#F5F5F5] placeholder:text-zinc-500 focus:border-white/25 focus:bg-[#161616]"
                   : "border-[#E5E5E9] bg-white text-[#111111] placeholder:text-[#66666F]/70 focus:border-[#111111]/30"
@@ -146,6 +288,41 @@ export default function RegisterForm() {
             />
           </div>
         </div>
+
+        {/* Organization name (Organization registration only) */}
+        {registrationType === "organization" && (
+          <div className="animate-kairo-fade-in space-y-1.5">
+            <label
+              htmlFor="organizationName"
+              className={`block text-[12.5px] font-medium transition-colors duration-300 ${
+                isDark ? "text-[#F5F5F5]" : "text-[#111111]"
+              }`}
+            >
+              Organization name
+            </label>
+            <div className="relative flex items-center">
+              <Building2
+                className={`pointer-events-none absolute left-3.5 h-4 w-4 transition-colors duration-300 ${
+                  isDark ? "text-zinc-500" : "text-[#55555F]"
+                }`}
+              />
+              <input
+                id="organizationName"
+                type="text"
+                autoComplete="organization"
+                required
+                value={organizationName}
+                onChange={(e) => setOrganizationName(e.target.value)}
+                placeholder="Acme Corp"
+                className={`h-10 w-full rounded-xl border pl-10 pr-3.5 text-[13px] outline-none transition-colors duration-300 ${
+                  isDark
+                    ? "border-[#27272A] bg-[#111111] text-[#F5F5F5] placeholder:text-zinc-500 focus:border-white/25 focus:bg-[#161616]"
+                    : "border-[#E5E5E9] bg-white text-[#111111] placeholder:text-[#66666F]/70 focus:border-[#111111]/30"
+                }`}
+              />
+            </div>
+          </div>
+        )}
 
         {/* Password */}
         <div
@@ -175,7 +352,7 @@ export default function RegisterForm() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="At least 8 characters"
-              className={`h-[53px] w-full rounded-xl border pl-10 pr-10 text-[13.5px] outline-none transition-colors duration-300 ${
+              className={`h-10 w-full rounded-xl border pl-10 pr-10 text-[13px] outline-none transition-colors duration-300 ${
                 isDark
                   ? "border-[#27272A] bg-[#111111] text-[#F5F5F5] placeholder:text-zinc-500 focus:border-white/25 focus:bg-[#161616]"
                   : "border-[#E5E5E9] bg-white text-[#111111] placeholder:text-[#66666F]/70 focus:border-[#111111]/30"
@@ -249,7 +426,7 @@ export default function RegisterForm() {
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               placeholder="Repeat your password"
-              className={`h-[53px] w-full rounded-xl border pl-10 pr-3.5 text-[13.5px] outline-none transition-colors duration-300 ${
+              className={`h-10 w-full rounded-xl border pl-10 pr-3.5 text-[13px] outline-none transition-colors duration-300 ${
                 isDark
                   ? "border-[#27272A] bg-[#111111] text-[#F5F5F5] placeholder:text-zinc-500 focus:border-white/25 focus:bg-[#161616]"
                   : "border-[#E5E5E9] bg-white text-[#111111] placeholder:text-[#66666F]/70 focus:border-[#111111]/30"
@@ -322,7 +499,7 @@ export default function RegisterForm() {
           type="submit"
           disabled={isSubmitting || !agreedToTerms}
           style={{ animationDelay: "620ms" }}
-          className={`animate-kairo-fade-up group mt-2 flex h-[50px] w-full items-center justify-center gap-2 rounded-xl text-[14px] font-medium shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-60 ${
+          className={`animate-kairo-fade-up group mt-1.5 flex h-10 w-full items-center justify-center gap-2 rounded-xl text-[13.5px] font-medium shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-60 ${
             isDark
               ? "bg-gradient-to-b from-white to-zinc-200 text-black hover:from-zinc-100 hover:to-zinc-300"
               : "bg-gradient-to-b from-[#242424] to-[#050505] text-white hover:from-[#2e2e2e] hover:to-[#111111]"
@@ -336,7 +513,7 @@ export default function RegisterForm() {
       {/* Footer */}
       <p
         style={{ animationDelay: "700ms" }}
-        className={`animate-kairo-fade-in mt-5 text-center text-[12.5px] transition-colors duration-300 ${
+        className={`animate-kairo-fade-in mt-3.5 text-center text-[12.5px] transition-colors duration-300 ${
           isDark ? "text-[#A1A1AA]" : "text-[#66666F]"
         }`}
       >
@@ -352,6 +529,16 @@ export default function RegisterForm() {
           Sign in
         </Link>
       </p>
+
+      <VerifyEmailModal
+        isOpen={isVerifyOpen}
+        onClose={() => setIsVerifyOpen(false)}
+        email={email.trim()}
+        onVerified={() => {
+          setIsVerifyOpen(false);
+          navigate("/login");
+        }}
+      />
     </div>
   );
 }

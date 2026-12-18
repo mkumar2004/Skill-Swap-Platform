@@ -67,8 +67,8 @@ function resolvePortalRouting({
   ).toUpperCase();
 
   let role = "EMPLOYEE";
-  let portal = "EMPLOYEE";
-  let redirectTo = "/employee/dashboard";
+  let portal = "INDIVIDUAL";
+  let redirectTo = "/individual/dashboard";
 
   if (rawRole === "OWNER") {
     role = "OWNER";

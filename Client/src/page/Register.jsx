@@ -136,7 +136,7 @@ export default function Register() {
 
       {/* Right registration form section */}
       <section
-        className={`relative flex min-h-screen items-center justify-center px-5 py-12 transition-colors duration-300 ${
+        className={`relative flex min-h-screen items-center justify-center px-5 py-4 transition-colors duration-300 lg:h-screen lg:overflow-hidden lg:py-6 ${
           isDark ? "bg-[#090909]" : "bg-[#FAFAFA]"
         }`}
       >

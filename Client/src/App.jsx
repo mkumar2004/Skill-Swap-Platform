@@ -4,6 +4,11 @@ import './App.css'
 import Dashboard from './page/Dashboard'
 import Login from './page/Login'
 import Register from './page/Register'
+import ResetPassword from './page/ResetPassword'
+import ProtectedRoute from './components/auth/ProtectedRoute'
+import IndividualDashboard from './page/portals/IndividualDashboard'
+import OrganizationDashboard from './page/portals/OrganizationDashboard'
+import AdminDashboard from './page/portals/AdminDashboard'
 
 function App() {
 
@@ -15,6 +20,31 @@ function App() {
          <Route path="/" element={<Dashboard/>} />
             <Route path='login' element={<Login/>}/>
             <Route path='register' element={<Register/>}/>
+            <Route path='reset-password' element={<ResetPassword/>}/>
+            <Route
+              path='individual/dashboard'
+              element={
+                <ProtectedRoute allowedPortals={['INDIVIDUAL']}>
+                  <IndividualDashboard />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path='organization/dashboard'
+              element={
+                <ProtectedRoute allowedPortals={['ORGANIZATION']}>
+                  <OrganizationDashboard />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path='admin/dashboard'
+              element={
+                <ProtectedRoute allowedPortals={['ADMIN']}>
+                  <AdminDashboard />
+                </ProtectedRoute>
+              }
+            />
 
 
        </Routes>

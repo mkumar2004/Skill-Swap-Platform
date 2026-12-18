@@ -2,6 +2,7 @@ const { cloudinary } = require("../Config/cloudinary");
 const authService = require("../services/auth.service");
 const registrationService = require("../services/registration.service");
 const portalService = require("../services/portal.service");
+const passwordResetService = require("../services/passwordReset.service");
 
 // Helper to set HTTP-only cookie
 const setAuthCookie = (res, token) => {
@@ -431,6 +432,43 @@ const selectOrganization = async (req, res) => {
   }
 };
 
+const forgotPassword = async (req, res) => {
+  try {
+    const { email } = req.body;
+    const result = await passwordResetService.requestPasswordReset({ email });
+    return res.status(200).json({
+      success: true,
+      message: result.message,
+    });
+  } catch (error) {
+    console.error("Forgot password error:", error.message);
+    return res.status(error.statusCode || 500).json({
+      success: false,
+      message: error.message || "Failed to process password reset request",
+    });
+  }
+};
+
+const resetPassword = async (req, res) => {
+  try {
+    const { token, newPassword } = req.body;
+    const result = await passwordResetService.resetPassword({
+      token,
+      newPassword,
+    });
+    return res.status(200).json({
+      success: true,
+      message: result.message,
+    });
+  } catch (error) {
+    console.error("Reset password error:", error.message);
+    return res.status(error.statusCode || 500).json({
+      success: false,
+      message: error.message || "Failed to reset password",
+    });
+  }
+};
+
 module.exports = {
   register,
   registerIndividual,
@@ -439,6 +477,8 @@ module.exports = {
   verificationStatus,
   login,
   selectOrganization,
+  forgotPassword,
+  resetPassword,
   switchOrganization,
   getMe,
   invite,

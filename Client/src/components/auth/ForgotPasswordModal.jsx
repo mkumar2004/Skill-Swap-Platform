@@ -1,14 +1,17 @@
 import React, { useState, useEffect } from "react";
 import { KeyRound, Mail, ArrowLeft, CheckCircle2 } from "lucide-react";
 import { useTheme } from "../../context/Themecontext";
+import { useForgotPasswordMutation } from "@/management/api/authApi";
 
 export default function ForgotPasswordModal({ isOpen, onClose, initialEmail = "" }) {
   const { theme } = useTheme();
   const isDark = theme === "dark";
 
   const [email, setEmail] = useState(initialEmail);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
   const [isSent, setIsSent] = useState(false);
+  const [forgotPassword, { isLoading: isSubmitting }] =
+    useForgotPasswordMutation();
 
   useEffect(() => {
     if (isOpen) {
@@ -28,13 +31,15 @@ export default function ForgotPasswordModal({ isOpen, onClose, initialEmail = ""
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    setIsSubmitting(true);
-    setTimeout(() => {
-      setIsSubmitting(false);
+    setErrorMessage("");
+    try {
+      await forgotPassword({ email }).unwrap();
       setIsSent(true);
-    }, 300);
+    } catch (err) {
+      setErrorMessage(err?.data?.message || "Failed to send reset link.");
+    }
   };
 
   return (
