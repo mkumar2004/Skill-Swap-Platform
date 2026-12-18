@@ -200,7 +200,7 @@ const requirePermission = (requiredPermissions, requireAll = false) => {
   };
 };
 
-const { isAdminEmail } = require("../config/admin.config");
+const { isAdminEmail } = require("../Config/admin.config");
 
 const requirePlatformAdmin = (req, res, next) => {
   if (!req.user || !isAdminEmail(req.user.email)) {

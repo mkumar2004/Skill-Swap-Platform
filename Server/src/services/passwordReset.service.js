@@ -2,7 +2,7 @@ const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
 const { User } = require("../model/auth");
 const PasswordReset = require("../model/passwordReset");
-const { getEmailConfig } = require("../config/email.config");
+const { getEmailConfig } = require("../Config/email.config");
 const { sendPasswordResetEmail } = require("./email.service");
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

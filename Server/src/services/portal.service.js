@@ -1,4 +1,4 @@
-const { isAdminEmail } = require("../config/admin.config");
+const { isAdminEmail } = require("../Config/admin.config");
 
 /**
  * Resolves the authoritative portal, role, and redirect target on the backend.

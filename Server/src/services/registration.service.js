@@ -4,8 +4,8 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const { User, Organization, Membership, Profile } = require("../model/auth");
 const PendingRegistration = require("../model/pendingRegistration");
-const { getEmailConfig } = require("../config/email.config");
-const { isAdminEmail } = require("../config/admin.config");
+const { getEmailConfig } = require("../Config/email.config");
+const { isAdminEmail } = require("../Config/admin.config");
 const { sendVerificationEmail } = require("./email.service");
 const { createDefaultRolesForOrganization } = require("./role.service");
 

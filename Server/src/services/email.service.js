@@ -1,5 +1,5 @@
-const { getEmailConfig } = require("../config/email.config");
-const { getSmtpTransporter } = require("../config/email.transport");
+const { getEmailConfig } = require("../Config/email.config");
+const { getSmtpTransporter } = require("../Config/email.transport");
 const {
   buildVerificationEmail,
 } = require("../templates/verification-email.template");
