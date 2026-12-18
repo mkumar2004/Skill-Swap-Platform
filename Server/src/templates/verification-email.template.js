@@ -2,7 +2,13 @@
  * Generates the Kairo verification email (HTML + plain-text fallback).
  * Uses inline CSS for compatibility with Gmail, Outlook, and Apple Mail.
  */
-function buildVerificationEmail({ fullName, otp, expiresMinutes = 10, appName = "Kairo" }) {
+function buildVerificationEmail({
+  fullName,
+  otp,
+  expiresMinutes = 10,
+  appName = "Kairo",
+  copyUrl = "",
+}) {
   const safeName = (fullName || "there").trim();
   const digits = String(otp).split("");
   const year = new Date().getFullYear();
@@ -55,7 +61,7 @@ function buildVerificationEmail({ fullName, otp, expiresMinutes = 10, appName = 
               </p>
 
               <!-- Selectable OTP container -->
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#FAFAFA;border:1px solid #E5E5E9;border-radius:12px;padding:20px 16px;margin-bottom:24px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#FAFAFA;border:1px solid #E5E5E9;border-radius:12px;padding:20px 16px;margin-bottom:16px;">
                 <tr>
                   <td align="center">
                     <table role="presentation" cellspacing="0" cellpadding="0" border="0">
@@ -63,6 +69,13 @@ function buildVerificationEmail({ fullName, otp, expiresMinutes = 10, appName = 
                         ${digitBoxesHtml}
                       </tr>
                     </table>
+                  </td>
+                </tr>
+                <tr>
+                  <td align="center" style="padding-top:16px;">
+                    <a href="${copyUrl || "#"}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:11px 24px;background-color:#2563EB;border-radius:8px;font-size:13.5px;font-weight:600;color:#FFFFFF;text-decoration:none;letter-spacing:0.01em;">
+                      Copy Code
+                    </a>
                   </td>
                 </tr>
               </table>

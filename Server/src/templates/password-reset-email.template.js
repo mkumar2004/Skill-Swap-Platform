@@ -52,7 +52,7 @@ function buildPasswordResetEmail({
               <!-- Reset Password Button -->
               <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 24px 0;">
                 <tr>
-                  <td align="center" style="border-radius:10px;background-color:#111111;">
+                  <td align="center" style="border-radius:10px;background-color:#2563EB;">
                     <a href="${resetUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:13px 26px;font-size:14px;font-weight:600;color:#FFFFFF;text-decoration:none;border-radius:10px;">
                       Reset Password
                     </a>
