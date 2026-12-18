@@ -8,10 +8,6 @@ const authrRoutes = require("./router/authRoutes");
 const healthRoutes = require("./router/health.routes.js");
 
 const allowedOrigins = [
-  "http://localhost:5174",
-  "http://localhost:5173",
-  "https://kairo-gamma-fawn.vercel.app",
-  process.env.FRONTEND_URL,
   process.env.APP_URL,
 ].filter(Boolean);
 
