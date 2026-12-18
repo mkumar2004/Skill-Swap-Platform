@@ -262,3 +262,43 @@ test("resolvePortalRouting routes Platform Admin, Individual, Owner, Admin, Empl
   if (prev !== undefined) process.env.ADMIN_EMAILS = prev;
   else delete process.env.ADMIN_EMAILS;
 });
+
+const {
+  buildSuperAdminLoginOtpEmail,
+} = require("../src/templates/superAdminLoginOtp.template");
+const {
+  sendSuperAdminLoginOtpEmail,
+} = require("../src/services/email.service");
+
+test("buildSuperAdminLoginOtpEmail renders dynamic OTP, 5-min expiry, and security warning", () => {
+  const res = buildSuperAdminLoginOtpEmail({
+    fullName: "Root Admin",
+    otp: "918273",
+    expiresMinutes: 5,
+    appName: "Kairo CRM",
+  });
+
+  assert.equal(res.subject, "Super Admin Login Verification Code");
+  assert.ok(res.html.includes("Hi Root Admin,"));
+  assert.ok(res.html.includes("5 minutes"));
+  assert.ok(res.html.includes("Do not share this verification code with anyone."));
+  assert.ok(res.text.includes("918273"));
+});
+
+test("sendSuperAdminLoginOtpEmail rejects non-admin emails with 403", async () => {
+  const prev = process.env.ADMIN_EMAILS;
+  process.env.ADMIN_EMAILS = "super@kairo.io";
+
+  await assert.rejects(
+    () =>
+      sendSuperAdminLoginOtpEmail({
+        to: "regular@kairo.io",
+        fullName: "User",
+        otp: "123456",
+      }),
+    (err) => err.statusCode === 403
+  );
+
+  if (prev !== undefined) process.env.ADMIN_EMAILS = prev;
+  else delete process.env.ADMIN_EMAILS;
+});

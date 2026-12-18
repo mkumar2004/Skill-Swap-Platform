@@ -64,6 +64,27 @@ export const authApi = baseApi.injectEndpoints({
         method: "POST",
       }),
     }),
+    verifySuperAdminOtp: builder.mutation({
+      query: (payload) => ({
+        url: "/auth/super-admin/verify-otp",
+        method: "POST",
+        body: payload,
+      }),
+    }),
+    resendSuperAdminOtp: builder.mutation({
+      query: (payload) => ({
+        url: "/auth/super-admin/resend-otp",
+        method: "POST",
+        body: payload,
+      }),
+    }),
+    checkSuperAdminEmail: builder.mutation({
+      query: (payload) => ({
+        url: "/super-admin/auth/check-email",
+        method: "POST",
+        body: payload,
+      }),
+    }),
   }),
 });
 
@@ -77,5 +98,8 @@ export const {
   useResetPasswordMutation,
   useSelectOrganizationMutation,
   useLogoutMutation,
+  useVerifySuperAdminOtpMutation,
+  useResendSuperAdminOtpMutation,
+  useCheckSuperAdminEmailMutation,
 } = authApi;
 

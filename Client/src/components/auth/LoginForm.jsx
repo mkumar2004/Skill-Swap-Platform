@@ -5,8 +5,13 @@ import { Mail, Lock, Eye, EyeOff, ArrowRight, ShieldCheck, Check } from "lucide-
 import KairoLogo from "@/components/ui/Logo";
 import ForgotPasswordModal from "@/components/auth/ForgotPasswordModal";
 import ResetPasswordModal from "@/components/auth/ResetPasswordModal";
+import SuperAdminOtpModal from "@/components/auth/SuperAdminOtpModal";
 import { useTheme } from "../../context/Themecontext";
-import { useLoginMutation } from "@/management/api/authApi";
+import {
+  useLoginMutation,
+  useCheckSuperAdminEmailMutation,
+  useResendSuperAdminOtpMutation,
+} from "@/management/api/authApi";
 import { setCredentials } from "@/management/slices/authSlice";
 
 export default function LoginForm() {
@@ -24,19 +29,54 @@ export default function LoginForm() {
   const [errorMessage, setErrorMessage] = useState("");
   const [isForgotOpen, setIsForgotOpen] = useState(false);
   const [isResetOpen, setIsResetOpen] = useState(Boolean(resetToken));
+  const [isSuperAdminOtpOpen, setIsSuperAdminOtpOpen] = useState(false);
+  const [superAdminEmail, setSuperAdminEmail] = useState("");
+  const [isSuperAdmin, setIsSuperAdmin] = useState(false);
 
-  const [login, { isLoading: isSubmitting }] = useLoginMutation();
+  const [login, { isLoading: isLoggingIn }] = useLoginMutation();
+  const [checkSuperAdminEmail] = useCheckSuperAdminEmailMutation();
+  const [sendSuperAdminOtp, { isLoading: isSendingOtp }] =
+    useResendSuperAdminOtpMutation();
+  const isSubmitting = isLoggingIn || isSendingOtp;
 
   useEffect(() => {
     if (resetToken) setIsResetOpen(true);
   }, [resetToken]);
 
+  const handleEmailBlur = async () => {
+    const trimmed = email.trim();
+    if (!trimmed || !trimmed.includes("@")) {
+      setIsSuperAdmin(false);
+      return;
+    }
+    try {
+      const res = await checkSuperAdminEmail({ email: trimmed }).unwrap();
+      setIsSuperAdmin(Boolean(res?.data?.isSuperAdmin));
+    } catch {
+      setIsSuperAdmin(false);
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMessage("");
     try {
+      if (isSuperAdmin) {
+        await sendSuperAdminOtp({ email: email.trim() }).unwrap();
+        setSuperAdminEmail(email.trim());
+        setIsSuperAdminOtpOpen(true);
+        return;
+      }
+
       const res = await login({ email, password }).unwrap();
       const payload = res?.data || res;
+
+      if (payload?.requiresOtp) {
+        setSuperAdminEmail(payload.email || email.trim());
+        setIsSuperAdminOtpOpen(true);
+        return;
+      }
+
       dispatch(setCredentials(payload));
       const target = payload?.redirectTo || "/individual/dashboard";
       navigate(target, { replace: true });
@@ -45,7 +85,9 @@ export default function LoginForm() {
         err?.data?.message ||
           (err?.status === "FETCH_ERROR"
             ? "Unable to connect to the server. Please check your connection or CORS settings."
-            : "Invalid email or password. Please try again.")
+            : isSuperAdmin
+              ? "Failed to send Super Admin verification code."
+              : "Invalid email or password. Please try again.")
       );
     }
   };
@@ -118,7 +160,11 @@ export default function LoginForm() {
               autoComplete="email"
               required
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                if (isSuperAdmin) setIsSuperAdmin(false);
+              }}
+              onBlur={handleEmailBlur}
               placeholder="you@company.com"
               className={`h-[53px] w-full rounded-xl border pl-10 pr-3.5 text-[13.5px] outline-none transition-colors duration-300 ${
                 isDark
@@ -129,66 +175,68 @@ export default function LoginForm() {
           </div>
         </div>
 
-        {/* Password */}
-        <div
-          style={{ animationDelay: "350ms" }}
-          className="animate-kairo-fade-in space-y-1.5"
-        >
-          <div className="flex items-center justify-between">
-            <label
-              htmlFor="password"
-              className={`block text-[12.5px] font-medium transition-colors duration-300 ${
-                isDark ? "text-zinc-200" : "text-[#111111]"
-              }`}
-            >
-              Password
-            </label>
-            <button
-              type="button"
-              onClick={() => setIsForgotOpen(true)}
-              className={`text-[12px] transition-colors duration-300 ${
-                isDark
-                  ? "text-zinc-400 hover:text-zinc-200"
-                  : "text-[#66666F] hover:text-[#111111]"
-              }`}
-            >
-              Forgot password?
-            </button>
+        {/* Password (hidden for Super Admin email verification flow) */}
+        {!isSuperAdmin && (
+          <div
+            style={{ animationDelay: "350ms" }}
+            className="animate-kairo-fade-in space-y-1.5"
+          >
+            <div className="flex items-center justify-between">
+              <label
+                htmlFor="password"
+                className={`block text-[12.5px] font-medium transition-colors duration-300 ${
+                  isDark ? "text-zinc-200" : "text-[#111111]"
+                }`}
+              >
+                Password
+              </label>
+              <button
+                type="button"
+                onClick={() => setIsForgotOpen(true)}
+                className={`text-[12px] transition-colors duration-300 ${
+                  isDark
+                    ? "text-zinc-400 hover:text-zinc-200"
+                    : "text-[#66666F] hover:text-[#111111]"
+                }`}
+              >
+                Forgot password?
+              </button>
+            </div>
+            <div className="relative flex items-center">
+              <Lock className={`pointer-events-none absolute left-3.5 h-4 w-4 transition-colors duration-300 ${isDark ? "text-zinc-500" : "text-[#55555F]"}`} />
+              <input
+                id="password"
+                type={showPassword ? "text" : "password"}
+                autoComplete="current-password"
+                required={!isSuperAdmin}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Enter your password"
+                className={`h-[53px] w-full rounded-xl border pl-10 pr-10 text-[13.5px] outline-none transition-colors duration-300 ${
+                  isDark
+                    ? "border-white/10 bg-[#121212] text-white placeholder:text-zinc-500 focus:border-white/25 focus:bg-[#161616]"
+                    : "border-[#E5E5E9] bg-white text-[#111111] placeholder:text-[#66666F]/70 focus:border-[#111111]/30"
+                }`}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                className={`absolute right-3 transition-colors duration-300 ${
+                  isDark
+                    ? "text-zinc-500 hover:text-zinc-300"
+                    : "text-[#55555F] hover:text-[#111111]"
+                }`}
+              >
+                {showPassword ? (
+                  <EyeOff className="h-4 w-4" />
+                ) : (
+                  <Eye className="h-4 w-4" />
+                )}
+              </button>
+            </div>
           </div>
-          <div className="relative flex items-center">
-            <Lock className={`pointer-events-none absolute left-3.5 h-4 w-4 transition-colors duration-300 ${isDark ? "text-zinc-500" : "text-[#55555F]"}`} />
-            <input
-              id="password"
-              type={showPassword ? "text" : "password"}
-              autoComplete="current-password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Enter your password"
-              className={`h-[53px] w-full rounded-xl border pl-10 pr-10 text-[13.5px] outline-none transition-colors duration-300 ${
-                isDark
-                  ? "border-white/10 bg-[#121212] text-white placeholder:text-zinc-500 focus:border-white/25 focus:bg-[#161616]"
-                  : "border-[#E5E5E9] bg-white text-[#111111] placeholder:text-[#66666F]/70 focus:border-[#111111]/30"
-              }`}
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword((prev) => !prev)}
-              aria-label={showPassword ? "Hide password" : "Show password"}
-              className={`absolute right-3 transition-colors duration-300 ${
-                isDark
-                  ? "text-zinc-500 hover:text-zinc-300"
-                  : "text-[#55555F] hover:text-[#111111]"
-              }`}
-            >
-              {showPassword ? (
-                <EyeOff className="h-4 w-4" />
-              ) : (
-                <Eye className="h-4 w-4" />
-              )}
-            </button>
-          </div>
-        </div>
+        )}
 
         {/* Keep me signed in */}
         <div
@@ -232,7 +280,15 @@ export default function LoginForm() {
               : "bg-gradient-to-b from-[#242424] to-[#050505] text-white hover:from-[#2e2e2e] hover:to-[#111111]"
           }`}
         >
-          <span>{isSubmitting ? "Signing in..." : "Sign in"}</span>
+          <span>
+            {isSubmitting
+              ? isSuperAdmin
+                ? "Sending code..."
+                : "Signing in..."
+              : isSuperAdmin
+                ? "Continue with Email Verification"
+                : "Sign in"}
+          </span>
           <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
         </button>
       </form>
@@ -277,6 +333,15 @@ export default function LoginForm() {
         isOpen={isResetOpen}
         onClose={() => setIsResetOpen(false)}
         token={resetToken}
+      />
+      <SuperAdminOtpModal
+        isOpen={isSuperAdminOtpOpen}
+        email={superAdminEmail}
+        onVerified={(payload) => {
+          dispatch(setCredentials(payload));
+          setIsSuperAdminOtpOpen(false);
+          navigate(payload?.redirectTo || "/admin/dashboard", { replace: true });
+        }}
       />
     </div>
   );

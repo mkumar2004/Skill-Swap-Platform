@@ -5,6 +5,7 @@ const app = express();
 const helmet = require("helmet");
 const morgan = require("morgan");
 const authrRoutes = require("./router/authRoutes");
+const superAdminAuthRoutes = require("./router/superAdminAuth.routes");
 const healthRoutes = require("./router/health.routes.js");
 
 const allowedOrigins = [
@@ -32,6 +33,8 @@ app.use(morgan("dev"));
 
 // API routes
 app.use("/api/v1/auth", authrRoutes);
+app.use("/api/super-admin/auth", superAdminAuthRoutes);
+app.use("/api/v1/super-admin/auth", superAdminAuthRoutes);
 app.use("/api/v1/health", healthRoutes);
 
 app.get("/", (req, res) => {
