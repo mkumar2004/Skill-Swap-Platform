@@ -1,35 +1,56 @@
 const express = require("express");
 const cors = require("cors");
-const cp = require("cookie-parser")
+const cp = require("cookie-parser");
 const app = express();
-const helmet = require('helmet')
-const morgan = require('morgan')
-const authrRoutes = require('./router/authRoutes')
-const healthRoutes = require("./router/health.routes.js")
+const helmet = require("helmet");
+const morgan = require("morgan");
+const authrRoutes = require("./router/authRoutes");
+const healthRoutes = require("./router/health.routes.js");
 
-
-
+const allowedOrigins = [
+  "http://localhost:5174",
+  "http://localhost:5173",
+  "https://kairo-gamma-fawn.vercel.app",
+  process.env.FRONTEND_URL,
+  process.env.APP_URL,
+].filter(Boolean);
 
 app.use(
   cors({
-    origin: process.env.APP_URL,
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+      return callback(new Error("Not allowed by CORS"));
+    },
     credentials: true,
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
   })
 );
 
+app.use(helmet());
 app.use(express.json());
 app.use(cp());
 app.use(morgan("dev"));
 
-// api 
-// app.use("/api/auth", authrRoutes);
+// API routes
+app.use("/api/auth", authrRoutes);
 app.use("/api/v1/auth", authrRoutes);
 app.use("/api/v1/health", healthRoutes);
 
 app.get("/", (req, res) => {
   res.json({
     success: true,
-    message: "Node.js server is running",
+    message: "Kairo CRM API is running",
+  });
+});
+
+app.use((err, req, res, next) => {
+  console.error("[Express Error]", err.message);
+  return res.status(err.statusCode || 500).json({
+    success: false,
+    message: err.message || "Internal server error",
   });
 });
 
