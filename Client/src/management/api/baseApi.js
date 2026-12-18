@@ -1,7 +1,10 @@
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
 
-const BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || "http://localhost:3000/api/v1";
+const RAW_URL = (
+  import.meta.env.VITE_API_BASE_URL || "http://localhost:3000"
+).replace(/\/+$/, "");
+
+const BASE_URL = RAW_URL.endsWith("/api/v1") ? RAW_URL : `${RAW_URL}/api/v1`;
 
 export const baseApi = createApi({
   reducerPath: "api",
