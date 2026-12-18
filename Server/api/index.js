@@ -5,6 +5,14 @@ const app = require("../src/app");
 let cloudinaryInitialized = false;
 
 module.exports = async (req, res) => {
+  if (req.url === "/favicon.ico") {
+    return res.status(204).end();
+  }
+
+  if (req.url === "/" || req.url === "/api/v1/health") {
+    return app(req, res);
+  }
+
   try {
     await connectDb();
     if (!cloudinaryInitialized) {
@@ -16,8 +24,7 @@ module.exports = async (req, res) => {
     console.error("[Serverless] Initialization error:", err.message);
     return res.status(500).json({
       success: false,
-      message: "Server initialization failed.",
+      message: err.message || "Server initialization failed.",
     });
   }
 };
-
