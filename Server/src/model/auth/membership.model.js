@@ -41,6 +41,11 @@ const MembershipSchema = new mongoose.Schema(
       type: Date,
       default: Date.now,
     },
+    invitedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+    },
   },
   {
     timestamps: true,

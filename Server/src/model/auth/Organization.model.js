@@ -72,6 +72,26 @@ const OrganizationSchema = new mongoose.Schema(
       default: "active",
       index: true,
     },
+    verificationStatus: {
+      type: String,
+      enum: ["PENDING", "UNDER_REVIEW", "VERIFIED", "REJECTED"],
+      default: "PENDING",
+      index: true,
+    },
+    verifiedAt: {
+      type: Date,
+      default: null,
+    },
+    verifiedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+    },
+    rejectionReason: {
+      type: String,
+      default: "",
+      trim: true,
+    },
   },
   {
     timestamps: true,

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
+import { useSelector } from "react-redux";
 import { Menu, X } from "lucide-react";
 import KairoLogo from "@/components/ui/Logo";
 import ThemeToggle from "@/components/ThemeToggle";
@@ -9,6 +10,8 @@ import { NAV_LINKS } from "@/data/landingData";
 export default function Navbar() {
   const { theme } = useTheme();
   const isDark = theme === "dark";
+  const { isAuthenticated, redirectTo } = useSelector((state) => state.auth);
+  const dashboardPath = redirectTo || "/individual/dashboard";
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -65,26 +68,41 @@ export default function Navbar() {
 
         {/* Right: Actions + Theme Toggle */}
         <div className="hidden items-center gap-2.5 justify-self-end md:flex">
-          <Link
-            to="/login"
-            className={`inline-flex h-9 items-center rounded-lg px-3 text-[13px] font-medium transition-colors duration-200 ${
-              isDark
-                ? "text-[#A1A1AA] hover:text-[#F5F5F5]"
-                : "text-[#52525B] hover:text-[#111111]"
-            }`}
-          >
-            Log in
-          </Link>
-          <Link
-            to="/register"
-            className={`inline-flex h-9 items-center rounded-lg px-3.5 text-[13px] font-medium transition-all duration-200 hover:-translate-y-0.5 ${
-              isDark
-                ? "bg-[#F5F5F5] text-[#080808] hover:bg-white"
-                : "bg-[#111111] text-white hover:bg-[#242424]"
-            }`}
-          >
-            Get Started
-          </Link>
+          {isAuthenticated ? (
+            <Link
+              to={dashboardPath}
+              className={`inline-flex h-9 items-center rounded-lg px-3.5 text-[13px] font-medium transition-all duration-200 hover:-translate-y-0.5 ${
+                isDark
+                  ? "bg-[#F5F5F5] text-[#080808] hover:bg-white"
+                  : "bg-[#111111] text-white hover:bg-[#242424]"
+              }`}
+            >
+              Dashboard
+            </Link>
+          ) : (
+            <>
+              <Link
+                to="/login"
+                className={`inline-flex h-9 items-center rounded-lg px-3 text-[13px] font-medium transition-colors duration-200 ${
+                  isDark
+                    ? "text-[#A1A1AA] hover:text-[#F5F5F5]"
+                    : "text-[#52525B] hover:text-[#111111]"
+                }`}
+              >
+                Log in
+              </Link>
+              <Link
+                to="/register"
+                className={`inline-flex h-9 items-center rounded-lg px-3.5 text-[13px] font-medium transition-all duration-200 hover:-translate-y-0.5 ${
+                  isDark
+                    ? "bg-[#F5F5F5] text-[#080808] hover:bg-white"
+                    : "bg-[#111111] text-white hover:bg-[#242424]"
+                }`}
+              >
+                Get Started
+              </Link>
+            </>
+          )}
           <ThemeToggle />
         </div>
 

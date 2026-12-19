@@ -4,8 +4,19 @@ const SubscriptionSchema = new mongoose.Schema({
   organization: {
     type: mongoose.Schema.Types.ObjectId,
     ref: "Organization",
-    required: true,
-    unique: true
+    default: null,
+    index: true
+  },
+  user: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "User",
+    default: null,
+    index: true
+  },
+  subscriberType: {
+    type: String,
+    enum: ["INDIVIDUAL", "ORGANIZATION"],
+    default: "ORGANIZATION"
   },
   plan: {
     type: mongoose.Schema.Types.ObjectId,

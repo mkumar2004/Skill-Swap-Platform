@@ -6,6 +6,7 @@ import Login from './page/Login'
 import Register from './page/Register'
 import ResetPassword from './page/ResetPassword'
 import ProtectedRoute from './components/auth/ProtectedRoute'
+import GuestRoute from './components/auth/GuestRoute'
 import IndividualDashboard from './page/portals/IndividualDashboard'
 import OrganizationDashboard from './page/portals/OrganizationDashboard'
 import AdminDashboard from './page/portals/AdminDashboard'
@@ -18,8 +19,22 @@ function App() {
 
        <Routes>
          <Route path="/" element={<Dashboard/>} />
-            <Route path='login' element={<Login/>}/>
-            <Route path='register' element={<Register/>}/>
+            <Route
+              path='login'
+              element={
+                <GuestRoute>
+                  <Login />
+                </GuestRoute>
+              }
+            />
+            <Route
+              path='register'
+              element={
+                <GuestRoute>
+                  <Register />
+                </GuestRoute>
+              }
+            />
             <Route path='reset-password' element={<ResetPassword/>}/>
             <Route
               path='individual/dashboard'

@@ -1,5 +1,5 @@
 import React from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import { LogOut } from "lucide-react";
 import KairoLogo from "@/components/ui/Logo";
@@ -27,7 +27,7 @@ export default function PortalShell({ title, subtitle }) {
     } finally {
       dispatch(logoutSuccess());
       dispatch(baseApi.util.resetApiState());
-      navigate("/login", { replace: true });
+      navigate("/", { replace: true });
     }
   };
 
@@ -43,7 +43,7 @@ export default function PortalShell({ title, subtitle }) {
         }`}
       >
         <div className="mx-auto flex max-w-5xl items-center justify-between">
-          <div className="flex items-center gap-2.5">
+          <Link to="/" className="flex items-center gap-2.5">
             <KairoLogo
               variant="icon"
               className={`h-7 w-7 rounded-lg ${isDark ? "" : "invert"}`}
@@ -51,7 +51,7 @@ export default function PortalShell({ title, subtitle }) {
             <span className="text-[15px] font-semibold tracking-tight">
               Kairo
             </span>
-          </div>
+          </Link>
           <div className="flex items-center gap-3">
             <ThemeToggle />
             <button
