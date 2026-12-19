@@ -6,6 +6,8 @@ const helmet = require("helmet");
 const morgan = require("morgan");
 const authrRoutes = require("./router/authRoutes");
 const superAdminAuthRoutes = require("./router/superAdminAuth.routes");
+const superAdminOverviewRoutes = require("./router/superAdminOverview.routes");
+const superAdminUsersRoutes = require("./router/superAdminUsers.routes");
 const healthRoutes = require("./router/health.routes.js");
 
 const allowedOrigins = [
@@ -35,6 +37,10 @@ app.use(morgan("dev"));
 app.use("/api/v1/auth", authrRoutes);
 app.use("/api/super-admin/auth", superAdminAuthRoutes);
 app.use("/api/v1/super-admin/auth", superAdminAuthRoutes);
+app.use("/api/super-admin", superAdminOverviewRoutes);
+app.use("/api/v1/super-admin", superAdminOverviewRoutes);
+app.use("/api/super-admin", superAdminUsersRoutes);
+app.use("/api/v1/super-admin", superAdminUsersRoutes);
 app.use("/api/v1/health", healthRoutes);
 
 app.get("/", (req, res) => {

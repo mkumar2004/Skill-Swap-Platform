@@ -170,6 +170,40 @@ test("isAdminEmail trims, lowercases, and matches ADMIN_EMAILS", () => {
   else delete process.env.ADMIN_EMAILS;
 });
 
+const {
+  getPeriodRange,
+} = require("../src/services/superAdminOverview.service");
+const {
+  getOverview,
+} = require("../src/controller/superAdminOverview.controller");
+
+test("getPeriodRange supports 7d, 30d, 90d, and 12m", () => {
+  assert.equal(getPeriodRange("7d").period, "7d");
+  assert.equal(getPeriodRange("90d").period, "90d");
+  assert.equal(getPeriodRange("12m").period, "12m");
+  assert.equal(getPeriodRange("invalid").period, "30d");
+});
+
+test("getOverview controller rejects invalid period with 400", async () => {
+  let statusCode = null;
+  let body = null;
+  const req = { query: { period: "999d" } };
+  const res = {
+    status(code) {
+      statusCode = code;
+      return this;
+    },
+    json(payload) {
+      body = payload;
+      return this;
+    },
+  };
+
+  await getOverview(req, res);
+  assert.equal(statusCode, 400);
+  assert.equal(body.success, false);
+});
+
 test("registration rejects ADMIN_EMAILS with 403", async () => {
   const prev = process.env.ADMIN_EMAILS;
   process.env.ADMIN_EMAILS = "superadmin@kairo.io";
@@ -197,6 +231,40 @@ test("registration rejects ADMIN_EMAILS with 403", async () => {
 
   if (prev !== undefined) process.env.ADMIN_EMAILS = prev;
   else delete process.env.ADMIN_EMAILS;
+});
+
+const {
+  getPeriodRange,
+} = require("../src/services/superAdminOverview.service");
+const {
+  getOverview,
+} = require("../src/controller/superAdminOverview.controller");
+
+test("getPeriodRange supports 7d, 30d, 90d, and 12m", () => {
+  assert.equal(getPeriodRange("7d").period, "7d");
+  assert.equal(getPeriodRange("90d").period, "90d");
+  assert.equal(getPeriodRange("12m").period, "12m");
+  assert.equal(getPeriodRange("invalid").period, "30d");
+});
+
+test("getOverview controller rejects invalid period with 400", async () => {
+  let statusCode = null;
+  let body = null;
+  const req = { query: { period: "999d" } };
+  const res = {
+    status(code) {
+      statusCode = code;
+      return this;
+    },
+    json(payload) {
+      body = payload;
+      return this;
+    },
+  };
+
+  await getOverview(req, res);
+  assert.equal(statusCode, 400);
+  assert.equal(body.success, false);
 });
 
 test("resolvePortalRouting routes Platform Admin, Individual, Owner, Admin, Employee, and Multi-Org", () => {
@@ -264,6 +332,40 @@ test("resolvePortalRouting routes Platform Admin, Individual, Owner, Admin, Empl
 });
 
 const {
+  getPeriodRange,
+} = require("../src/services/superAdminOverview.service");
+const {
+  getOverview,
+} = require("../src/controller/superAdminOverview.controller");
+
+test("getPeriodRange supports 7d, 30d, 90d, and 12m", () => {
+  assert.equal(getPeriodRange("7d").period, "7d");
+  assert.equal(getPeriodRange("90d").period, "90d");
+  assert.equal(getPeriodRange("12m").period, "12m");
+  assert.equal(getPeriodRange("invalid").period, "30d");
+});
+
+test("getOverview controller rejects invalid period with 400", async () => {
+  let statusCode = null;
+  let body = null;
+  const req = { query: { period: "999d" } };
+  const res = {
+    status(code) {
+      statusCode = code;
+      return this;
+    },
+    json(payload) {
+      body = payload;
+      return this;
+    },
+  };
+
+  await getOverview(req, res);
+  assert.equal(statusCode, 400);
+  assert.equal(body.success, false);
+});
+
+const {
   buildSuperAdminLoginOtpEmail,
 } = require("../src/templates/superAdminLoginOtp.template");
 const {
@@ -301,4 +403,38 @@ test("sendSuperAdminLoginOtpEmail rejects non-admin emails with 403", async () =
 
   if (prev !== undefined) process.env.ADMIN_EMAILS = prev;
   else delete process.env.ADMIN_EMAILS;
+});
+
+const {
+  getPeriodRange,
+} = require("../src/services/superAdminOverview.service");
+const {
+  getOverview,
+} = require("../src/controller/superAdminOverview.controller");
+
+test("getPeriodRange supports 7d, 30d, 90d, and 12m", () => {
+  assert.equal(getPeriodRange("7d").period, "7d");
+  assert.equal(getPeriodRange("90d").period, "90d");
+  assert.equal(getPeriodRange("12m").period, "12m");
+  assert.equal(getPeriodRange("invalid").period, "30d");
+});
+
+test("getOverview controller rejects invalid period with 400", async () => {
+  let statusCode = null;
+  let body = null;
+  const req = { query: { period: "999d" } };
+  const res = {
+    status(code) {
+      statusCode = code;
+      return this;
+    },
+    json(payload) {
+      body = payload;
+      return this;
+    },
+  };
+
+  await getOverview(req, res);
+  assert.equal(statusCode, 400);
+  assert.equal(body.success, false);
 });
