@@ -1,6 +1,6 @@
 {
   "devDependencies": {
-    "concurrently": "^10.0.5"
+    "concurrently": "^10.1.0"
   },
   "name": "skill-swap-platform",
   "version": "1.0.0",
