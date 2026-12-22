@@ -1,8 +1,8 @@
 const {
   listEmployees,
-  getEmployeeById,
+  getEmployeeDetails,
   getEmployeeStatistics,
-  listDepartments,
+  getDepartmentEmployees,
   getEmployeeMemberships,
   getEmployeeActivity,
 } = require("../services/superAdminEmployees.service");
@@ -10,9 +10,12 @@ const {
 const getAllEmployees = async (req, res) => {
   try {
     const data = await listEmployees(req.query);
-    return res.status(200).json({ success: true, data });
+    return res.status(200).json({
+      success: true,
+      data,
+    });
   } catch (error) {
-    console.error("[SuperAdminEmployees] listEmployees error:", error.message);
+    console.error("[SuperAdminEmployees] getAllEmployees error:", error.message);
     return res.status(error.statusCode || 500).json({
       success: false,
       message: error.message || "Failed to fetch employees.",
@@ -20,10 +23,29 @@ const getAllEmployees = async (req, res) => {
   }
 };
 
+const getEmployeeById = async (req, res) => {
+  try {
+    const data = await getEmployeeDetails(req.params.userId);
+    return res.status(200).json({
+      success: true,
+      data,
+    });
+  } catch (error) {
+    console.error("[SuperAdminEmployees] getEmployeeById error:", error.message);
+    return res.status(error.statusCode || 500).json({
+      success: false,
+      message: error.message || "Failed to fetch employee details.",
+    });
+  }
+};
+
 const getStatistics = async (req, res) => {
   try {
     const data = await getEmployeeStatistics(req.query);
-    return res.status(200).json({ success: true, data });
+    return res.status(200).json({
+      success: true,
+      data,
+    });
   } catch (error) {
     console.error("[SuperAdminEmployees] getStatistics error:", error.message);
     return res.status(error.statusCode || 500).json({
@@ -35,37 +57,27 @@ const getStatistics = async (req, res) => {
 
 const getDepartments = async (req, res) => {
   try {
-    const data = await listDepartments(req.query);
-    return res.status(200).json({ success: true, data });
+    const data = await getDepartmentEmployees(req.query);
+    return res.status(200).json({
+      success: true,
+      data,
+    });
   } catch (error) {
     console.error("[SuperAdminEmployees] getDepartments error:", error.message);
     return res.status(error.statusCode || 500).json({
       success: false,
-      message: error.message || "Failed to fetch departments.",
-    });
-  }
-};
-
-const getEmployeeDetails = async (req, res) => {
-  try {
-    const data = await getEmployeeById(req.params.userId);
-    return res.status(200).json({ success: true, data });
-  } catch (error) {
-    console.error("[SuperAdminEmployees] getEmployeeDetails error:", error.message);
-    return res.status(error.statusCode || 500).json({
-      success: false,
-      message: error.message || "Failed to fetch employee details.",
+      message: error.message || "Failed to fetch department statistics.",
     });
   }
 };
 
 const getMemberships = async (req, res) => {
   try {
-    const data = await getEmployeeMemberships({
-      userId: req.params.userId,
-      query: req.query,
+    const data = await getEmployeeMemberships(req.params.userId, req.query);
+    return res.status(200).json({
+      success: true,
+      data,
     });
-    return res.status(200).json({ success: true, data });
   } catch (error) {
     console.error("[SuperAdminEmployees] getMemberships error:", error.message);
     return res.status(error.statusCode || 500).json({
@@ -77,11 +89,11 @@ const getMemberships = async (req, res) => {
 
 const getActivity = async (req, res) => {
   try {
-    const data = await getEmployeeActivity({
-      userId: req.params.userId,
-      query: req.query,
+    const data = await getEmployeeActivity(req.params.userId, req.query);
+    return res.status(200).json({
+      success: true,
+      data,
     });
-    return res.status(200).json({ success: true, data });
   } catch (error) {
     console.error("[SuperAdminEmployees] getActivity error:", error.message);
     return res.status(error.statusCode || 500).json({
@@ -93,10 +105,9 @@ const getActivity = async (req, res) => {
 
 module.exports = {
   getAllEmployees,
+  getEmployeeById,
   getStatistics,
   getDepartments,
-  getEmployeeDetails,
   getMemberships,
   getActivity,
 };
-

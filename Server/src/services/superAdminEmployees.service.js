@@ -1,10 +1,6 @@
 const mongoose = require("mongoose");
-const {
-  User,
-  Membership,
-  Department,
-  Profile,
-} = require("../model/auth");
+const { User, Membership, Profile, Role } = require("../model/auth");
+const Department = require("../model/auth/department.model");
 const {
   PlatformAuditLog,
   SecurityEvent,
@@ -12,17 +8,18 @@ const {
 
 const ALLOWED_USER_STATUSES = ["ACTIVE", "INACTIVE", "SUSPENDED"];
 const ALLOWED_MEMBERSHIP_STATUSES = ["active", "pending", "suspended", "removed"];
-const ALLOWED_EMP_SORTS = {
-  newest: { joinedAt: -1, createdAt: -1 },
-  oldest: { joinedAt: 1, createdAt: 1 },
-  name_asc: { "userDoc.name": 1, joinedAt: -1 },
-  name_desc: { "userDoc.name": -1, joinedAt: -1 },
+const ALLOWED_SORTS = {
+  newest: { joinedAt: -1, name: 1 },
+  oldest: { joinedAt: 1, name: 1 },
+  name_asc: { name: 1, joinedAt: -1 },
+  name_desc: { name: -1, joinedAt: -1 },
 };
 const ALLOWED_DEPT_SORTS = {
   newest: { createdAt: -1 },
   oldest: { createdAt: 1 },
   name_asc: { name: 1 },
   name_desc: { name: -1 },
+  employees_desc: { totalEmployees: -1, name: 1 },
 };
 const ALLOWED_ACTIVITY_TYPES = [
   "REGISTRATION",
@@ -31,6 +28,9 @@ const ALLOWED_ACTIVITY_TYPES = [
   "FAILED_LOGIN",
   "PASSWORD_RESET",
   "ACCOUNT_LOCKED",
+  "MEMBERSHIP_CHANGE",
+  "ROLE_CHANGE",
+  "DEPARTMENT_CHANGE",
   "STATUS_CHANGE",
   "ADMIN_ACTION",
 ];
@@ -66,7 +66,7 @@ function parseDateParam(raw, label) {
   return date;
 }
 
-function assertValidObjectId(id, label = "id") {
+function assertValidObjectId(id, label = "userId") {
   if (!mongoose.Types.ObjectId.isValid(id)) {
     throw createHttpError(`Invalid ${label}.`, 400);
   }
@@ -81,14 +81,24 @@ function resolveUserStatus(user) {
 }
 
 /**
- * 1. List employees (non-OWNER organization memberships) with pagination,
- * search, filters, and sorting.
+ * Returns ObjectIds of all "Owner" roles so they can be excluded from employee classification.
+ */
+async function getOwnerRoleIds() {
+  const ownerRoles = await Role.find({ name: /^owner$/i })
+    .select("_id")
+    .lean();
+  return ownerRoles.map((r) => r._id);
+}
+
+/**
+ * List employees with pagination, search, filters, and sorting.
+ * Groups by unique user so employees in multiple organizations are not duplicated.
  */
 async function listEmployees(query = {}) {
   const page = parsePositiveInt(query.page, 1, { min: 1, max: 100000 });
   const limit = parsePositiveInt(query.limit, 20, { min: 1, max: 100 });
   const sortKey = String(query.sort || "newest").trim();
-  const sortStage = ALLOWED_EMP_SORTS[sortKey];
+  const sortStage = ALLOWED_SORTS[sortKey];
   if (!sortStage) {
     throw createHttpError(
       "Invalid sort value. Allowed values: newest, oldest, name_asc, name_desc.",
@@ -96,102 +106,95 @@ async function listEmployees(query = {}) {
     );
   }
 
-  const orgIdFilter = query.organizationId
-    ? assertValidObjectId(query.organizationId, "organizationId")
-    : null;
-  const deptIdFilter = query.departmentId
-    ? assertValidObjectId(query.departmentId, "departmentId")
-    : null;
+  const ownerRoleIds = await getOwnerRoleIds();
+  const membershipMatch = {};
+  if (ownerRoleIds.length > 0) {
+    membershipMatch.role = { $nin: ownerRoleIds };
+  }
 
-  const membershipStatusFilter = query.membershipStatus
-    ? String(query.membershipStatus).trim().toLowerCase()
-    : null;
-  if (
-    membershipStatusFilter &&
-    !ALLOWED_MEMBERSHIP_STATUSES.includes(membershipStatusFilter)
-  ) {
-    throw createHttpError(
-      `Invalid membershipStatus. Allowed values: ${ALLOWED_MEMBERSHIP_STATUSES.join(", ")}.`,
-      400
+  if (query.organizationId) {
+    membershipMatch.organization = assertValidObjectId(
+      query.organizationId,
+      "organizationId"
     );
   }
-
-  const userStatusFilter = query.userStatus
-    ? String(query.userStatus).trim().toUpperCase()
-    : null;
-  if (userStatusFilter && !ALLOWED_USER_STATUSES.includes(userStatusFilter)) {
-    throw createHttpError(
-      `Invalid userStatus. Allowed values: ${ALLOWED_USER_STATUSES.join(", ")}.`,
-      400
+  if (query.departmentId || query.department) {
+    membershipMatch.department = assertValidObjectId(
+      query.departmentId || query.department,
+      "departmentId"
     );
   }
-
-  const startDate = parseDateParam(query.startDate, "startDate");
-  const endDate = parseDateParam(query.endDate, "endDate");
-  if (startDate && endDate && startDate > endDate) {
-    throw createHttpError("startDate cannot be after endDate.", 400);
+  if (query.roleId || query.role) {
+    const roleId = assertValidObjectId(query.roleId || query.role, "roleId");
+    if (ownerRoleIds.some((id) => id.equals(roleId))) {
+      return {
+        employees: [],
+        pagination: { page, limit, total: 0, totalPages: 0 },
+      };
+    }
+    membershipMatch.role = roleId;
+  }
+  if (query.membershipStatus) {
+    const mStatus = String(query.membershipStatus).trim().toLowerCase();
+    if (!ALLOWED_MEMBERSHIP_STATUSES.includes(mStatus)) {
+      throw createHttpError(
+        `Invalid membershipStatus. Allowed: ${ALLOWED_MEMBERSHIP_STATUSES.join(", ")}.`,
+        400
+      );
+    }
+    membershipMatch.status = mStatus;
   }
 
-  const match = {};
-  if (orgIdFilter) match.organization = orgIdFilter;
-  if (deptIdFilter) match.department = deptIdFilter;
-  if (membershipStatusFilter) match.status = membershipStatusFilter;
-  else match.status = { $ne: "removed" };
+  const joinedFrom = parseDateParam(query.joinedFrom, "joinedFrom");
+  const joinedTo = parseDateParam(query.joinedTo, "joinedTo");
+  if (joinedFrom || joinedTo) {
+    membershipMatch.joinedAt = {};
+    if (joinedFrom) membershipMatch.joinedAt.$gte = joinedFrom;
+    if (joinedTo) membershipMatch.joinedAt.$lte = joinedTo;
+  }
 
-  if (startDate || endDate) {
-    match.joinedAt = {};
-    if (startDate) match.joinedAt.$gte = startDate;
-    if (endDate) match.joinedAt.$lte = endDate;
+  const postLookupMatch = {
+    "userDoc._id": { $ne: null },
+    "userDoc.deletedAt": null,
+  };
+
+  const accountStatus = query.accountStatus || query.status;
+  if (accountStatus) {
+    const normalizedStatus = String(accountStatus).trim().toUpperCase();
+    if (!ALLOWED_USER_STATUSES.includes(normalizedStatus)) {
+      throw createHttpError(
+        `Invalid accountStatus. Allowed: ${ALLOWED_USER_STATUSES.join(", ")}.`,
+        400
+      );
+    }
+    postLookupMatch["userDoc.status"] = normalizedStatus;
+  }
+
+  if (query.search && String(query.search).trim()) {
+    const regex = new RegExp(escapeRegex(String(query.search).trim()), "i");
+    postLookupMatch.$or = [
+      { "userDoc.name": regex },
+      { "userDoc.email": regex },
+      { "orgDoc.name": regex },
+    ];
   }
 
   const pipeline = [
-    { $match: match },
-    {
-      $lookup: {
-        from: "roles",
-        localField: "role",
-        foreignField: "_id",
-        pipeline: [{ $project: { name: 1 } }],
-        as: "roleDoc",
-      },
-    },
-    { $unwind: { path: "$roleDoc", preserveNullAndEmptyArrays: true } },
-    // Exclude organization OWNERs from employee classification
-    {
-      $match: {
-        $expr: {
-          $ne: [{ $toUpper: { $ifNull: ["$roleDoc.name", ""] } }, "OWNER"],
-        },
-      },
-    },
+    { $match: membershipMatch },
     {
       $lookup: {
         from: "users",
         localField: "user",
         foreignField: "_id",
-        pipeline: [
-          {
-            $project: {
-              name: 1,
-              email: 1,
-              photo: 1,
-              isActive: 1,
-              status: 1,
-              deletedAt: 1,
-            },
-          },
-        ],
         as: "userDoc",
       },
     },
     { $unwind: { path: "$userDoc", preserveNullAndEmptyArrays: false } },
-    { $match: { "userDoc.deletedAt": null } },
     {
       $lookup: {
         from: "organizations",
         localField: "organization",
         foreignField: "_id",
-        pipeline: [{ $project: { name: 1 } }],
         as: "orgDoc",
       },
     },
@@ -201,85 +204,88 @@ async function listEmployees(query = {}) {
         from: "departments",
         localField: "department",
         foreignField: "_id",
-        pipeline: [{ $project: { name: 1 } }],
         as: "deptDoc",
       },
     },
     { $unwind: { path: "$deptDoc", preserveNullAndEmptyArrays: true } },
     {
-      $addFields: {
-        userAccountStatus: {
-          $ifNull: [
-            "$userDoc.status",
-            {
-              $cond: [
-                { $eq: ["$userDoc.isActive", false] },
-                "INACTIVE",
-                "ACTIVE",
-              ],
-            },
-          ],
+      $lookup: {
+        from: "roles",
+        localField: "role",
+        foreignField: "_id",
+        as: "roleDoc",
+      },
+    },
+    { $unwind: { path: "$roleDoc", preserveNullAndEmptyArrays: true } },
+    { $match: postLookupMatch },
+    { $sort: { joinedAt: -1 } },
+    {
+      $group: {
+        _id: "$userDoc._id",
+        name: { $first: "$userDoc.name" },
+        email: { $first: "$userDoc.email" },
+        photo: { $first: "$userDoc.photo" },
+        userStatus: { $first: "$userDoc.status" },
+        isActive: { $first: "$userDoc.isActive" },
+        joinedAt: { $max: "$joinedAt" },
+        primaryMembership: {
+          $first: {
+            membershipId: "$_id",
+            organizationId: "$orgDoc._id",
+            organizationName: "$orgDoc.name",
+            departmentId: "$deptDoc._id",
+            departmentName: "$deptDoc.name",
+            roleId: "$roleDoc._id",
+            roleName: "$roleDoc.name",
+            membershipStatus: "$status",
+            joinedDate: "$joinedAt",
+          },
         },
+        memberships: {
+          $push: {
+            membershipId: "$_id",
+            organizationId: "$orgDoc._id",
+            organizationName: "$orgDoc.name",
+            departmentId: "$deptDoc._id",
+            departmentName: "$deptDoc.name",
+            roleId: "$roleDoc._id",
+            roleName: "$roleDoc.name",
+            membershipStatus: "$status",
+            joinedDate: "$joinedAt",
+          },
+        },
+      },
+    },
+    { $sort: sortStage },
+    {
+      $facet: {
+        metadata: [{ $count: "total" }],
+        items: [{ $skip: (page - 1) * limit }, { $limit: limit }],
       },
     },
   ];
 
-  const postMatch = {};
-  if (userStatusFilter) {
-    postMatch.userAccountStatus = userStatusFilter;
-  }
-  if (query.role && String(query.role).trim()) {
-    postMatch["roleDoc.name"] = {
-      $regex: `^${escapeRegex(String(query.role).trim())}$`,
-      $options: "i",
-    };
-  }
-  if (query.search && String(query.search).trim()) {
-    const safe = escapeRegex(String(query.search).trim());
-    postMatch.$or = [
-      { "userDoc.name": { $regex: safe, $options: "i" } },
-      { "userDoc.email": { $regex: safe, $options: "i" } },
-      { "orgDoc.name": { $regex: safe, $options: "i" } },
-    ];
-  }
-  if (Object.keys(postMatch).length > 0) {
-    pipeline.push({ $match: postMatch });
-  }
-
-  pipeline.push(
-    { $sort: sortStage },
-    {
-      $facet: {
-        data: [
-          { $skip: (page - 1) * limit },
-          { $limit: limit },
-          {
-            $project: {
-              _id: 0,
-              employeeId: "$_id",
-              userId: "$user",
-              name: "$userDoc.name",
-              email: "$userDoc.email",
-              photo: { $ifNull: ["$userDoc.photo", ""] },
-              organizationId: "$organization",
-              organizationName: { $ifNull: ["$orgDoc.name", ""] },
-              department: { $ifNull: ["$deptDoc.name", null] },
-              role: { $ifNull: ["$roleDoc.name", "EMPLOYEE"] },
-              membershipStatus: "$status",
-              userAccountStatus: "$userAccountStatus",
-              joinedAt: { $ifNull: ["$joinedAt", "$createdAt"] },
-            },
-          },
-        ],
-        totalCount: [{ $count: "count" }],
-      },
-    }
-  );
-
   const [result] = await Membership.aggregate(pipeline);
-  const employees = result?.data || [];
-  const total = result?.totalCount?.[0]?.count || 0;
-  const totalPages = total === 0 ? 0 : Math.ceil(total / limit);
+  const total = result?.metadata?.[0]?.total || 0;
+  const employees = (result?.items || []).map((item) => ({
+    employeeId: item._id,
+    userId: item._id,
+    name: item.name,
+    email: item.email,
+    profilePhoto: item.photo || "",
+    organizationId: item.primaryMembership?.organizationId || null,
+    organizationName: item.primaryMembership?.organizationName || "",
+    department: item.primaryMembership?.departmentName || null,
+    assignedRole: item.primaryMembership?.roleName || null,
+    membershipStatus: item.primaryMembership?.membershipStatus || null,
+    userAccountStatus: resolveUserStatus({
+      status: item.userStatus,
+      isActive: item.isActive,
+    }),
+    joinedDate: item.primaryMembership?.joinedDate || item.joinedAt,
+    organizationCount: item.memberships.length,
+    memberships: item.memberships,
+  }));
 
   return {
     employees,
@@ -287,48 +293,107 @@ async function listEmployees(query = {}) {
       page,
       limit,
       total,
-      totalPages,
-      hasNextPage: page < totalPages,
-      hasPrevPage: page > 1,
+      totalPages: total === 0 ? 0 : Math.ceil(total / limit),
     },
   };
 }
 
 /**
- * 2. Detailed employee view (unique user + non-OWNER memberships & permissions).
+ * Get detailed employee information by userId.
+ * Returns 404 if user does not exist or has no non-Owner memberships.
  */
-async function getEmployeeById(userId) {
+async function getEmployeeDetails(userId) {
   const objectId = assertValidObjectId(userId, "userId");
+  const ownerRoleIds = await getOwnerRoleIds();
 
-  const [user, profile, memberships] = await Promise.all([
-    User.findOne({ _id: objectId, deletedAt: null })
-      .select("-passwordHash")
-      .lean(),
-    Profile.findOne({ user: objectId })
-      .select("bio phoneNo location language")
-      .lean(),
-    Membership.find({ user: objectId, status: { $ne: "removed" } })
-      .populate("organization", "name slug status")
-      .populate({
-        path: "role",
-        select: "name permissions",
-        populate: { path: "permissions", select: "name" },
-      })
-      .populate("department", "name")
-      .lean(),
-  ]);
-
+  const user = await User.findOne({ _id: objectId, deletedAt: null })
+    .select("-passwordHash")
+    .lean();
   if (!user) {
     throw createHttpError("Employee not found.", 404);
   }
 
-  const employeeMemberships = memberships.filter(
-    (m) => String(m.role?.name || "").toUpperCase() !== "OWNER"
-  );
+  const membershipFilter = { user: objectId };
+  if (ownerRoleIds.length > 0) {
+    membershipFilter.role = { $nin: ownerRoleIds };
+  }
 
-  if (employeeMemberships.length === 0) {
+  const memberships = await Membership.find(membershipFilter)
+    .populate("organization", "name slug logo email status verificationStatus")
+    .populate({
+      path: "role",
+      select: "name description isSystemRole isActive permissions",
+      populate: { path: "permissions", select: "key name module description" },
+    })
+    .populate("department", "name description isActive")
+    .lean();
+
+  if (!memberships.length) {
     throw createHttpError("Employee not found.", 404);
   }
+
+  const orgIds = memberships
+    .map((m) => m.organization?._id)
+    .filter(Boolean);
+
+  const [profile, ownerMemberships] = await Promise.all([
+    Profile.findOne({ user: objectId }).lean(),
+    ownerRoleIds.length > 0 && orgIds.length > 0
+      ? Membership.find({
+          organization: { $in: orgIds },
+          role: { $in: ownerRoleIds },
+          status: "active",
+        })
+          .populate("user", "name email")
+          .lean()
+      : Promise.resolve([]),
+  ]);
+
+  const ownerByOrg = new Map();
+  for (const om of ownerMemberships) {
+    if (om.organization && om.user) {
+      ownerByOrg.set(String(om.organization), {
+        userId: om.user._id,
+        name: om.user.name,
+        email: om.user.email,
+      });
+    }
+  }
+
+  const organizations = memberships.map((m) => {
+    const orgIdStr = m.organization?._id ? String(m.organization._id) : null;
+    return {
+      membershipId: m._id,
+      organizationId: m.organization?._id || null,
+      organizationName: m.organization?.name || "",
+      organizationStatus: m.organization?.status || null,
+      owner: orgIdStr ? ownerByOrg.get(orgIdStr) || null : null,
+      membershipStatus: m.status,
+      joinedDate: m.joinedAt,
+      jobTitle: m.jobTitle || "",
+    };
+  });
+
+  const roles = memberships.map((m) => ({
+    organizationId: m.organization?._id || null,
+    organizationName: m.organization?.name || "",
+    roleId: m.role?._id || null,
+    roleName: m.role?.name || "",
+    roleDescription: m.role?.description || "",
+    permissionsSummary: (m.role?.permissions || []).map((p) => ({
+      id: p._id,
+      key: p.key,
+      name: p.name,
+      module: p.module,
+    })),
+    department: m.department
+      ? {
+          id: m.department._id,
+          name: m.department.name,
+          description: m.department.description || "",
+        }
+      : null,
+  }));
 
   return {
     basicInfo: {
@@ -336,294 +401,303 @@ async function getEmployeeById(userId) {
       name: user.name,
       email: user.email,
       photo: user.photo || "",
-      profile: profile || null,
+      profile: profile
+        ? {
+            bio: profile.bio || "",
+            phoneNo: profile.phoneNo || "",
+            location: profile.location || {},
+            language: profile.language || "en",
+          }
+        : null,
       accountStatus: resolveUserStatus(user),
-      registeredAt: user.createdAt,
+      registrationDate: user.createdAt,
     },
-    organizations: employeeMemberships.map((m) => ({
-      membershipId: m._id,
-      organizationId: m.organization?._id || m.organization,
-      organizationName: m.organization?.name || "",
-      organizationSlug: m.organization?.slug || "",
-      organizationStatus: m.organization?.status || null,
-      membershipStatus: m.status,
-      joinedAt: m.joinedAt || m.createdAt,
-      role: m.role?.name || "EMPLOYEE",
-      permissions: (m.role?.permissions || []).map((p) => p.name),
-      department: m.department?.name || null,
-      jobTitle: m.jobTitle || "",
-    })),
+    organizations,
+    roles,
     activitySummary: {
       lastLoginAt: user.lastLoginAt || null,
       lastActiveAt: user.lastActiveAt || null,
       emailVerifiedAt: user.emailVerifiedAt || null,
+      updatedAt: user.updatedAt,
     },
   };
 }
 
 /**
- * 3. Organization-wise & platform-wide employee statistics.
- * Clearly distinguishes unique employee users vs total employee memberships.
+ * Organization-wise and platform-wide employee statistics.
+ * Clearly distinguishes unique platform users from total organization memberships.
  */
 async function getEmployeeStatistics(query = {}) {
-  const orgIdFilter = query.organizationId
-    ? assertValidObjectId(query.organizationId, "organizationId")
-    : null;
-  const deptIdFilter = query.departmentId
-    ? assertValidObjectId(query.departmentId, "departmentId")
-    : null;
-  const startDate = parseDateParam(query.startDate, "startDate");
-  const endDate = parseDateParam(query.endDate, "endDate");
-  if (startDate && endDate && startDate > endDate) {
-    throw createHttpError("startDate cannot be after endDate.", 400);
+  const ownerRoleIds = await getOwnerRoleIds();
+  const match = {};
+  if (ownerRoleIds.length > 0) {
+    match.role = { $nin: ownerRoleIds };
+  }
+  if (query.organizationId) {
+    match.organization = assertValidObjectId(
+      query.organizationId,
+      "organizationId"
+    );
+  }
+  if (query.departmentId) {
+    match.department = assertValidObjectId(query.departmentId, "departmentId");
   }
 
-  const baseMatch = { status: { $ne: "removed" } };
-  if (orgIdFilter) baseMatch.organization = orgIdFilter;
-  if (deptIdFilter) baseMatch.department = deptIdFilter;
+  const startDate = parseDateParam(query.startDate, "startDate");
+  const endDate = parseDateParam(query.endDate, "endDate");
   if (startDate || endDate) {
-    baseMatch.joinedAt = {};
-    if (startDate) baseMatch.joinedAt.$gte = startDate;
-    if (endDate) baseMatch.joinedAt.$lte = endDate;
+    match.joinedAt = {};
+    if (startDate) match.joinedAt.$gte = startDate;
+    if (endDate) match.joinedAt.$lte = endDate;
   }
 
   const basePipeline = [
-    { $match: baseMatch },
-    {
-      $lookup: {
-        from: "roles",
-        localField: "role",
-        foreignField: "_id",
-        pipeline: [{ $project: { name: 1 } }],
-        as: "roleDoc",
-      },
-    },
-    { $unwind: { path: "$roleDoc", preserveNullAndEmptyArrays: true } },
-    {
-      $match: {
-        $expr: {
-          $ne: [{ $toUpper: { $ifNull: ["$roleDoc.name", ""] } }, "OWNER"],
-        },
-      },
-    },
+    { $match: match },
     {
       $lookup: {
         from: "users",
         localField: "user",
         foreignField: "_id",
-        pipeline: [{ $project: { isActive: 1, status: 1, deletedAt: 1 } }],
         as: "userDoc",
       },
     },
     { $unwind: { path: "$userDoc", preserveNullAndEmptyArrays: false } },
     { $match: { "userDoc.deletedAt": null } },
-    {
-      $addFields: {
-        userAccountStatus: {
-          $ifNull: [
-            "$userDoc.status",
-            {
-              $cond: [
-                { $eq: ["$userDoc.isActive", false] },
-                "INACTIVE",
-                "ACTIVE",
-              ],
-            },
-          ],
-        },
-      },
-    },
   ];
 
-  const [facetResult] = await Membership.aggregate([
-    ...basePipeline,
-    {
-      $facet: {
-        totals: [
-          {
-            $group: {
-              _id: null,
-              totalMemberships: { $sum: 1 },
-              uniqueUsers: { $addToSet: "$user" },
-              activeMemberships: {
-                $sum: { $cond: [{ $eq: ["$status", "active"] }, 1, 0] },
-              },
-              pendingMemberships: {
-                $sum: { $cond: [{ $eq: ["$status", "pending"] }, 1, 0] },
-              },
-              suspendedUsers: {
-                $addToSet: {
-                  $cond: [
-                    { $eq: ["$userAccountStatus", "SUSPENDED"] },
-                    "$user",
-                    "$$REMOVE",
-                  ],
-                },
-              },
-              activeUsers: {
-                $addToSet: {
-                  $cond: [
-                    { $eq: ["$userAccountStatus", "ACTIVE"] },
-                    "$user",
-                    "$$REMOVE",
-                  ],
-                },
-              },
-              inactiveUsers: {
-                $addToSet: {
-                  $cond: [
-                    { $eq: ["$userAccountStatus", "INACTIVE"] },
-                    "$user",
-                    "$$REMOVE",
-                  ],
-                },
-              },
-            },
-          },
-          {
-            $project: {
-              _id: 0,
-              totalEmployeeMemberships: "$totalMemberships",
-              uniqueEmployees: { $size: "$uniqueUsers" },
-              activeEmployees: { $size: "$activeUsers" },
-              inactiveEmployees: { $size: "$inactiveUsers" },
-              suspendedAccounts: { $size: "$suspendedUsers" },
-              activeMemberships: 1,
-              pendingMemberships: 1,
-            },
-          },
-        ],
-        byOrganization: [
-          {
-            $group: {
-              _id: "$organization",
-              count: { $sum: 1 },
-              uniqueUsers: { $addToSet: "$user" },
-            },
-          },
-          {
-            $lookup: {
-              from: "organizations",
-              localField: "_id",
-              foreignField: "_id",
-              pipeline: [{ $project: { name: 1 } }],
-              as: "orgDoc",
-            },
-          },
-          { $unwind: { path: "$orgDoc", preserveNullAndEmptyArrays: true } },
-          {
-            $project: {
-              _id: 0,
-              organizationId: "$_id",
-              organizationName: { $ifNull: ["$orgDoc.name", ""] },
-              memberships: "$count",
-              uniqueEmployees: { $size: "$uniqueUsers" },
-            },
-          },
-          { $sort: { memberships: -1 } },
-        ],
-        byDepartment: [
-          {
-            $group: {
-              _id: "$department",
-              count: { $sum: 1 },
-            },
-          },
-          {
-            $lookup: {
-              from: "departments",
-              localField: "_id",
-              foreignField: "_id",
-              pipeline: [{ $project: { name: 1 } }],
-              as: "deptDoc",
-            },
-          },
-          { $unwind: { path: "$deptDoc", preserveNullAndEmptyArrays: true } },
-          {
-            $project: {
-              _id: 0,
-              departmentId: "$_id",
-              departmentName: { $ifNull: ["$deptDoc.name", "Unassigned"] },
-              count: 1,
-            },
-          },
-          { $sort: { count: -1 } },
-        ],
-        byRole: [
-          {
-            $group: {
-              _id: { $ifNull: ["$roleDoc.name", "EMPLOYEE"] },
-              count: { $sum: 1 },
-            },
-          },
-          { $project: { _id: 0, role: "$_id", count: 1 } },
-          { $sort: { count: -1 } },
-        ],
-        growth: [
-          {
-            $group: {
-              _id: {
-                $dateToString: {
-                  format: "%Y-%m-%d",
-                  date: { $ifNull: ["$joinedAt", "$createdAt"] },
-                },
-              },
-              count: { $sum: 1 },
-            },
-          },
-          { $sort: { _id: 1 } },
-          { $project: { _id: 0, date: "$_id", count: 1 } },
-        ],
+  const [
+    uniqueStats,
+    membershipStats,
+    byOrganization,
+    byDepartment,
+    byRole,
+    registrationsOverTime,
+  ] = await Promise.all([
+    Membership.aggregate([
+      ...basePipeline,
+      {
+        $group: {
+          _id: "$userDoc._id",
+          status: { $first: "$userDoc.status" },
+          isActive: { $first: "$userDoc.isActive" },
+        },
       },
-    },
+      {
+        $group: {
+          _id: null,
+          totalEmployees: { $sum: 1 },
+          activeEmployees: {
+            $sum: {
+              $cond: [
+                {
+                  $or: [
+                    { $eq: ["$status", "ACTIVE"] },
+                    {
+                      $and: [
+                        { $eq: ["$status", null] },
+                        { $ne: ["$isActive", false] },
+                      ],
+                    },
+                  ],
+                },
+                1,
+                0,
+              ],
+            },
+          },
+          inactiveEmployees: {
+            $sum: { $cond: [{ $eq: ["$status", "INACTIVE"] }, 1, 0] },
+          },
+          suspendedAccounts: {
+            $sum: { $cond: [{ $eq: ["$status", "SUSPENDED"] }, 1, 0] },
+          },
+        },
+      },
+    ]),
+    Membership.aggregate([
+      ...basePipeline,
+      {
+        $group: {
+          _id: null,
+          totalMemberships: { $sum: 1 },
+          pendingMemberships: {
+            $sum: { $cond: [{ $eq: ["$status", "pending"] }, 1, 0] },
+          },
+        },
+      },
+    ]),
+    Membership.aggregate([
+      ...basePipeline,
+      {
+        $lookup: {
+          from: "organizations",
+          localField: "organization",
+          foreignField: "_id",
+          as: "orgDoc",
+        },
+      },
+      { $unwind: { path: "$orgDoc", preserveNullAndEmptyArrays: true } },
+      {
+        $group: {
+          _id: "$organization",
+          organizationName: { $first: "$orgDoc.name" },
+          totalMemberships: { $sum: 1 },
+          uniqueUsers: { $addToSet: "$user" },
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          organizationId: "$_id",
+          organizationName: 1,
+          totalMemberships: 1,
+          uniqueEmployees: { $size: "$uniqueUsers" },
+        },
+      },
+      { $sort: { uniqueEmployees: -1 } },
+    ]),
+    Membership.aggregate([
+      ...basePipeline,
+      { $match: { department: { $ne: null } } },
+      {
+        $lookup: {
+          from: "departments",
+          localField: "department",
+          foreignField: "_id",
+          as: "deptDoc",
+        },
+      },
+      { $unwind: { path: "$deptDoc", preserveNullAndEmptyArrays: true } },
+      {
+        $group: {
+          _id: "$department",
+          departmentName: { $first: "$deptDoc.name" },
+          totalMemberships: { $sum: 1 },
+          uniqueUsers: { $addToSet: "$user" },
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          departmentId: "$_id",
+          departmentName: 1,
+          totalMemberships: 1,
+          uniqueEmployees: { $size: "$uniqueUsers" },
+        },
+      },
+      { $sort: { uniqueEmployees: -1 } },
+    ]),
+    Membership.aggregate([
+      ...basePipeline,
+      {
+        $lookup: {
+          from: "roles",
+          localField: "role",
+          foreignField: "_id",
+          as: "roleDoc",
+        },
+      },
+      { $unwind: { path: "$roleDoc", preserveNullAndEmptyArrays: true } },
+      {
+        $group: {
+          _id: "$role",
+          roleName: { $first: "$roleDoc.name" },
+          totalMemberships: { $sum: 1 },
+          uniqueUsers: { $addToSet: "$user" },
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          roleId: "$_id",
+          roleName: 1,
+          totalMemberships: 1,
+          uniqueEmployees: { $size: "$uniqueUsers" },
+        },
+      },
+      { $sort: { uniqueEmployees: -1 } },
+    ]),
+    Membership.aggregate([
+      ...basePipeline,
+      {
+        $group: {
+          _id: {
+            year: { $year: "$userDoc.createdAt" },
+            month: { $month: "$userDoc.createdAt" },
+          },
+          uniqueUsers: { $addToSet: "$userDoc._id" },
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          period: {
+            $concat: [
+              { $toString: "$_id.year" },
+              "-",
+              {
+                $cond: [
+                  { $lt: ["$_id.month", 10] },
+                  { $concat: ["0", { $toString: "$_id.month" }] },
+                  { $toString: "$_id.month" },
+                ],
+              },
+            ],
+          },
+          count: { $size: "$uniqueUsers" },
+        },
+      },
+      { $sort: { period: 1 } },
+    ]),
   ]);
 
-  const totals = facetResult?.totals?.[0] || {
-    totalEmployeeMemberships: 0,
-    uniqueEmployees: 0,
-    activeEmployees: 0,
-    inactiveEmployees: 0,
-    suspendedAccounts: 0,
-    activeMemberships: 0,
-    pendingMemberships: 0,
-  };
+  const u = uniqueStats[0] || {};
+  const m = membershipStats[0] || {};
 
   return {
-    ...totals,
-    byOrganization: facetResult?.byOrganization || [],
-    byDepartment: facetResult?.byDepartment || [],
-    byRole: facetResult?.byRole || [],
-    growth: facetResult?.growth || [],
+    uniquePlatformUsers: u.totalEmployees || 0,
+    totalOrganizationMemberships: m.totalMemberships || 0,
+    totalEmployees: u.totalEmployees || 0,
+    activeEmployees: u.activeEmployees || 0,
+    inactiveEmployees: u.inactiveEmployees || 0,
+    suspendedAccounts: u.suspendedAccounts || 0,
+    pendingMemberships: m.pendingMemberships || 0,
+    byOrganization,
+    byDepartment,
+    byRole,
+    registrationsOverTime,
   };
 }
 
 /**
- * 4. Department-wise employee summary.
+ * Department-wise employee counts with pagination, organization filter, search, and sorting.
  */
-async function listDepartments(query = {}) {
+async function getDepartmentEmployees(query = {}) {
   const page = parsePositiveInt(query.page, 1, { min: 1, max: 100000 });
   const limit = parsePositiveInt(query.limit, 20, { min: 1, max: 100 });
   const sortKey = String(query.sort || "newest").trim();
   const sortStage = ALLOWED_DEPT_SORTS[sortKey];
   if (!sortStage) {
     throw createHttpError(
-      "Invalid sort value. Allowed values: newest, oldest, name_asc, name_desc.",
+      "Invalid sort value. Allowed: newest, oldest, name_asc, name_desc, employees_desc.",
       400
     );
   }
 
-  const orgIdFilter = query.organizationId
-    ? assertValidObjectId(query.organizationId, "organizationId")
-    : null;
-
   const match = {};
-  if (orgIdFilter) match.organization = orgIdFilter;
-  if (query.search && String(query.search).trim()) {
-    match.name = {
-      $regex: escapeRegex(String(query.search).trim()),
-      $options: "i",
-    };
+  if (query.organizationId) {
+    match.organization = assertValidObjectId(
+      query.organizationId,
+      "organizationId"
+    );
   }
+  if (query.search && String(query.search).trim()) {
+    match.name = new RegExp(escapeRegex(String(query.search).trim()), "i");
+  }
+
+  const ownerRoleIds = await getOwnerRoleIds();
+  const membershipRoleFilter =
+    ownerRoleIds.length > 0 ? { $nin: ownerRoleIds } : { $exists: true };
 
   const pipeline = [
     { $match: match },
@@ -632,7 +706,6 @@ async function listDepartments(query = {}) {
         from: "organizations",
         localField: "organization",
         foreignField: "_id",
-        pipeline: [{ $project: { name: 1 } }],
         as: "orgDoc",
       },
     },
@@ -640,274 +713,293 @@ async function listDepartments(query = {}) {
     {
       $lookup: {
         from: "memberships",
-        let: { deptId: "$_id", orgId: "$organization" },
+        let: { deptId: "$_id" },
         pipeline: [
           {
             $match: {
-              $expr: {
-                $and: [
-                  { $eq: ["$department", "$$deptId"] },
-                  { $eq: ["$organization", "$$orgId"] },
-                ],
-              },
+              $expr: { $eq: ["$department", "$$deptId"] },
+              role: membershipRoleFilter,
               status: { $ne: "removed" },
             },
           },
           {
             $lookup: {
-              from: "roles",
-              localField: "role",
+              from: "users",
+              localField: "user",
               foreignField: "_id",
-              pipeline: [{ $project: { name: 1 } }],
-              as: "roleDoc",
+              as: "u",
             },
           },
-          { $unwind: { path: "$roleDoc", preserveNullAndEmptyArrays: true } },
+          { $unwind: { path: "$u", preserveNullAndEmptyArrays: false } },
+          { $match: { "u.deletedAt": null } },
           {
-            $match: {
-              $expr: {
-                $ne: [
-                  { $toUpper: { $ifNull: ["$roleDoc.name", ""] } },
-                  "OWNER",
+            $project: {
+              status: 1,
+              userActive: {
+                $or: [
+                  { $eq: ["$u.status", "ACTIVE"] },
+                  {
+                    $and: [
+                      { $eq: ["$u.status", null] },
+                      { $ne: ["$u.isActive", false] },
+                    ],
+                  },
                 ],
               },
             },
           },
-          { $project: { status: 1 } },
         ],
-        as: "empMemberships",
+        as: "members",
+      },
+    },
+    {
+      $project: {
+        departmentId: "$_id",
+        departmentName: "$name",
+        organizationId: "$organization",
+        organizationName: { $ifNull: ["$orgDoc.name", ""] },
+        description: { $ifNull: ["$description", ""] },
+        totalEmployees: { $size: "$members" },
+        activeEmployees: {
+          $size: {
+            $filter: {
+              input: "$members",
+              as: "m",
+              cond: {
+                $and: [
+                  { $eq: ["$$m.status", "active"] },
+                  { $eq: ["$$m.userActive", true] },
+                ],
+              },
+            },
+          },
+        },
+        createdAt: 1,
       },
     },
     { $sort: sortStage },
     {
       $facet: {
-        data: [
-          { $skip: (page - 1) * limit },
-          { $limit: limit },
-          {
-            $project: {
-              _id: 0,
-              departmentId: "$_id",
-              name: 1,
-              organizationId: "$organization",
-              organizationName: { $ifNull: ["$orgDoc.name", ""] },
-              description: { $ifNull: ["$description", ""] },
-              totalEmployees: { $size: "$empMemberships" },
-              activeEmployees: {
-                $size: {
-                  $filter: {
-                    input: "$empMemberships",
-                    as: "m",
-                    cond: { $eq: ["$$m.status", "active"] },
-                  },
-                },
-              },
-              createdAt: 1,
-            },
-          },
-        ],
-        totalCount: [{ $count: "count" }],
+        metadata: [{ $count: "total" }],
+        items: [{ $skip: (page - 1) * limit }, { $limit: limit }],
       },
     },
   ];
 
   const [result] = await Department.aggregate(pipeline);
-  const departments = result?.data || [];
-  const total = result?.totalCount?.[0]?.count || 0;
-  const totalPages = total === 0 ? 0 : Math.ceil(total / limit);
+  const total = result?.metadata?.[0]?.total || 0;
 
   return {
-    departments,
+    departments: result?.items || [],
     pagination: {
       page,
       limit,
       total,
-      totalPages,
-      hasNextPage: page < totalPages,
-      hasPrevPage: page > 1,
+      totalPages: total === 0 ? 0 : Math.ceil(total / limit),
     },
   };
 }
 
 /**
- * 5. Read-only organization memberships for a specific employee.
+ * Read-only list of organization memberships for a specific employee.
  */
-async function getEmployeeMemberships({ userId, query = {} }) {
+async function getEmployeeMemberships(userId, query = {}) {
   const objectId = assertValidObjectId(userId, "userId");
   const page = parsePositiveInt(query.page, 1, { min: 1, max: 100000 });
   const limit = parsePositiveInt(query.limit, 20, { min: 1, max: 100 });
 
-  const exists = await User.exists({ _id: objectId, deletedAt: null });
-  if (!exists) {
+  const user = await User.findOne({ _id: objectId, deletedAt: null })
+    .select("_id name email")
+    .lean();
+  if (!user) {
     throw createHttpError("Employee not found.", 404);
   }
 
+  const ownerRoleIds = await getOwnerRoleIds();
+  const filter = { user: objectId };
+  if (ownerRoleIds.length > 0) {
+    filter.role = { $nin: ownerRoleIds };
+  }
+
   const [total, memberships] = await Promise.all([
-    Membership.countDocuments({ user: objectId, status: { $ne: "removed" } }),
-    Membership.find({ user: objectId, status: { $ne: "removed" } })
+    Membership.countDocuments(filter),
+    Membership.find(filter)
       .populate("organization", "name slug status")
-      .populate("role", "name")
-      .populate("department", "name")
+      .populate("role", "name description")
+      .populate("department", "name description")
       .populate("invitedBy", "name email")
-      .sort({ joinedAt: -1, createdAt: -1 })
+      .sort({ joinedAt: -1 })
       .skip((page - 1) * limit)
       .limit(limit)
       .lean(),
   ]);
 
-  const totalPages = total === 0 ? 0 : Math.ceil(total / limit);
+  if (total === 0) {
+    throw createHttpError("Employee not found.", 404);
+  }
 
   return {
+    employee: {
+      userId: user._id,
+      name: user.name,
+      email: user.email,
+    },
     memberships: memberships.map((m) => ({
       membershipId: m._id,
-      organizationId: m.organization?._id || m.organization,
+      organizationId: m.organization?._id || null,
       organizationName: m.organization?.name || "",
-      role: m.role?.name || "EMPLOYEE",
-      department: m.department?.name || null,
+      role: m.role ? { id: m.role._id, name: m.role.name } : null,
+      department: m.department
+        ? { id: m.department._id, name: m.department.name }
+        : null,
       membershipStatus: m.status,
-      joinedAt: m.joinedAt || m.createdAt,
+      joinedDate: m.joinedAt,
       invitedBy: m.invitedBy
-        ? { id: m.invitedBy._id, name: m.invitedBy.name, email: m.invitedBy.email }
+        ? {
+            userId: m.invitedBy._id,
+            name: m.invitedBy.name,
+            email: m.invitedBy.email,
+          }
         : null,
     })),
     pagination: {
       page,
       limit,
       total,
-      totalPages,
-      hasNextPage: page < totalPages,
-      hasPrevPage: page > 1,
+      totalPages: Math.ceil(total / limit),
     },
   };
 }
 
 /**
- * 6. Employee account & membership metadata activity (no private messages/emails).
+ * Employee activity metadata from SecurityEvent, PlatformAuditLog, and registration.
+ * Excludes private messages, email bodies, and meeting content.
  */
-async function getEmployeeActivity({ userId, query = {} }) {
+async function getEmployeeActivity(userId, query = {}) {
   const objectId = assertValidObjectId(userId, "userId");
   const page = parsePositiveInt(query.page, 1, { min: 1, max: 100000 });
   const limit = parsePositiveInt(query.limit, 20, { min: 1, max: 100 });
+  const startDate = parseDateParam(query.startDate, "startDate");
+  const endDate = parseDateParam(query.endDate, "endDate");
 
-  const typeFilter = query.type
-    ? String(query.type).trim().toUpperCase()
+  const activityTypeFilter = query.activityType
+    ? String(query.activityType).trim().toUpperCase()
     : null;
-  if (typeFilter && !ALLOWED_ACTIVITY_TYPES.includes(typeFilter)) {
+  if (
+    activityTypeFilter &&
+    !ALLOWED_ACTIVITY_TYPES.includes(activityTypeFilter)
+  ) {
     throw createHttpError(
-      `Invalid activity type. Allowed values: ${ALLOWED_ACTIVITY_TYPES.join(", ")}.`,
+      `Invalid activityType. Allowed: ${ALLOWED_ACTIVITY_TYPES.join(", ")}.`,
       400
     );
   }
 
-  const startDate = parseDateParam(query.startDate, "startDate");
-  const endDate = parseDateParam(query.endDate, "endDate");
-  if (startDate && endDate && startDate > endDate) {
-    throw createHttpError("startDate cannot be after endDate.", 400);
-  }
-
   const user = await User.findOne({ _id: objectId, deletedAt: null })
-    .select("_id email createdAt")
+    .select("name email createdAt")
     .lean();
   if (!user) {
     throw createHttpError("Employee not found.", 404);
   }
 
-  const dateCond = {};
-  if (startDate) dateCond.$gte = startDate;
-  if (endDate) dateCond.$lte = endDate;
-  const hasDate = Object.keys(dateCond).length > 0;
+  const dateFilter = {};
+  if (startDate) dateFilter.$gte = startDate;
+  if (endDate) dateFilter.$lte = endDate;
 
-  const securityQuery = { $or: [{ user: objectId }, { email: user.email }] };
-  const auditQuery = { resourceType: "User", resourceId: objectId };
-  if (hasDate) {
-    securityQuery.createdAt = dateCond;
-    auditQuery.createdAt = dateCond;
+  const secQuery = { $or: [{ user: objectId }, { email: user.email }] };
+  const auditQuery = {
+    $or: [{ resourceId: objectId }, { actor: objectId }],
+  };
+  if (startDate || endDate) {
+    secQuery.createdAt = dateFilter;
+    auditQuery.createdAt = dateFilter;
   }
 
   const [securityEvents, auditLogs] = await Promise.all([
-    SecurityEvent.find(securityQuery)
-      .select("eventType status ipAddress failureReason createdAt")
-      .sort({ createdAt: -1 })
-      .lean(),
+    SecurityEvent.find(secQuery).sort({ createdAt: -1 }).lean(),
     PlatformAuditLog.find(auditQuery)
-      .select("action description status changes actor createdAt")
+      .populate("actor", "name email")
       .sort({ createdAt: -1 })
       .lean(),
   ]);
 
-  const activities = [];
-  const inDateRange = (date) => {
-    if (!date) return false;
-    const t = new Date(date).getTime();
-    if (startDate && t < startDate.getTime()) return false;
-    if (endDate && t > endDate.getTime()) return false;
-    return true;
-  };
+  const timeline = [];
 
-  if (inDateRange(user.createdAt)) {
-    activities.push({
-      id: `reg-${user._id}`,
-      type: "REGISTRATION",
-      title: "Account registered",
+  if (
+    (!startDate || user.createdAt >= startDate) &&
+    (!endDate || user.createdAt <= endDate)
+  ) {
+    timeline.push({
+      id: `reg_${user._id}`,
+      activityType: "REGISTRATION",
+      source: "USER",
       status: "SUCCESS",
-      timestamp: user.createdAt,
+      description: "Account registered",
+      createdAt: user.createdAt,
     });
   }
 
-  securityEvents.forEach((ev) => {
-    activities.push({
-      id: String(ev._id),
-      type: ev.eventType,
-      title: ev.eventType.replace(/_/g, " "),
+  for (const ev of securityEvents) {
+    timeline.push({
+      id: ev._id,
+      activityType: ev.eventType,
+      source: "SECURITY_EVENT",
       status: ev.status,
-      reason: ev.failureReason || null,
-      timestamp: ev.createdAt,
+      description: ev.failureReason || `${ev.eventType} (${ev.status})`,
+      ipAddress: ev.ipAddress || "",
+      userAgent: ev.userAgent || "",
+      createdAt: ev.createdAt,
     });
-  });
+  }
 
-  auditLogs.forEach((log) => {
-    const isStatusChange =
-      typeof log.action === "string" && log.action.startsWith("USER_");
-    activities.push({
-      id: String(log._id),
-      type: isStatusChange ? "STATUS_CHANGE" : "ADMIN_ACTION",
-      title: log.description || log.action,
+  for (const log of auditLogs) {
+    let type = "ADMIN_ACTION";
+    const actionUpper = String(log.action || "").toUpperCase();
+    if (actionUpper.includes("STATUS")) type = "STATUS_CHANGE";
+    else if (actionUpper.includes("ROLE")) type = "ROLE_CHANGE";
+    else if (actionUpper.includes("DEPARTMENT")) type = "DEPARTMENT_CHANGE";
+    else if (actionUpper.includes("MEMBERSHIP")) type = "MEMBERSHIP_CHANGE";
+
+    timeline.push({
+      id: log._id,
+      activityType: type,
+      source: "AUDIT_LOG",
       action: log.action,
       status: log.status,
-      performedBy: log.actor,
-      changes: log.changes || null,
-      timestamp: log.createdAt,
+      description: log.description || log.action,
+      actor: log.actor
+        ? { userId: log.actor._id, name: log.actor.name, email: log.actor.email }
+        : null,
+      createdAt: log.createdAt,
     });
-  });
+  }
 
-  const filtered = typeFilter
-    ? activities.filter((a) => a.type === typeFilter)
-    : activities;
-  filtered.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+  const filtered = activityTypeFilter
+    ? timeline.filter((item) => item.activityType === activityTypeFilter)
+    : timeline;
+
+  filtered.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 
   const total = filtered.length;
-  const totalPages = total === 0 ? 0 : Math.ceil(total / limit);
-  const startIdx = (page - 1) * limit;
+  const start = (page - 1) * limit;
+  const activities = filtered.slice(start, start + limit);
 
   return {
-    activities: filtered.slice(startIdx, startIdx + limit),
+    activities,
     pagination: {
       page,
       limit,
       total,
-      totalPages,
-      hasNextPage: page < totalPages,
-      hasPrevPage: page > 1,
+      totalPages: total === 0 ? 0 : Math.ceil(total / limit),
     },
   };
 }
 
 module.exports = {
   listEmployees,
-  getEmployeeById,
+  getEmployeeDetails,
   getEmployeeStatistics,
-  listDepartments,
+  getDepartmentEmployees,
   getEmployeeMemberships,
   getEmployeeActivity,
 };
-

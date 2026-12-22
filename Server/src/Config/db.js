@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const dns = require("dns");
 
 let cached = global.__mongooseCache;
 if (!cached) {
@@ -9,6 +10,10 @@ const connectDB = async () => {
   const uri = process.env.DATABASE_URL || process.env.MONGO_URI;
   if (!uri) {
     throw new Error("DATABASE_URL or MONGO_URI environment variable is missing");
+  }
+
+  if (uri.startsWith("mongodb+srv://")) {
+    dns.setServers(["8.8.8.8", "1.1.1.1"]);
   }
 
   if (cached.conn && mongoose.connection.readyState === 1) {
