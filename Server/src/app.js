@@ -15,6 +15,9 @@ const superAdminSystemRoutes = require("./router/superAdminSystem.routes");
 const superAdminSecurityRoutes = require("./router/superAdminSecurity.routes");
 const superAdminSettingsRoutes = require("./router/superAdminSettings.routes");
 const superAdminPlatformRoutes = require("./router/superAdminPlatform.routes");
+const superAdminBillingRoutes = require("./router/superAdminBilling.routes");
+const superAdminAnalyticsRoutes = require("./router/superAdminAnalytics.routes");
+const superAdminSupportRoutes = require("./router/superAdminSupport.routes");
 const healthRoutes = require("./router/health.routes.js");
 
 const allowedOrigins = [
@@ -62,6 +65,12 @@ app.use("/api/super-admin", superAdminSettingsRoutes);
 app.use("/api/v1/super-admin", superAdminSettingsRoutes);
 app.use("/api/super-admin", superAdminPlatformRoutes);
 app.use("/api/v1/super-admin", superAdminPlatformRoutes);
+app.use("/api/super-admin", superAdminBillingRoutes);
+app.use("/api/v1/super-admin", superAdminBillingRoutes);
+app.use("/api/super-admin", superAdminAnalyticsRoutes);
+app.use("/api/v1/super-admin", superAdminAnalyticsRoutes);
+app.use("/api/super-admin", superAdminSupportRoutes);
+app.use("/api/v1/super-admin", superAdminSupportRoutes);
 app.use("/api/v1/health", healthRoutes);
 
 app.get("/", (req, res) => {

@@ -12,14 +12,23 @@ export const baseApi = createApi({
     baseUrl: BASE_URL,
     credentials: "include",
     prepareHeaders: (headers, { getState }) => {
-      const token = getState()?.auth?.accessToken;
+      let token = getState()?.auth?.accessToken;
+      if (!token) {
+        try {
+          const raw = sessionStorage.getItem("kairo_auth");
+          const parsed = raw ? JSON.parse(raw) : null;
+          token = parsed?.accessToken || parsed?.token || null;
+        } catch {
+          token = null;
+        }
+      }
       if (token) {
         headers.set("Authorization", `Bearer ${token}`);
       }
       return headers;
     },
   }),
-  tagTypes: ["Auth", "User"],
+  tagTypes: ["Auth", "User", "SuperAdminOverview", "SuperAdminUsers", "SuperAdminOrganizations", "SuperAdminEmployees", "SuperAdminCommunications", "SuperAdminBilling", "SuperAdminAnalytics", "SuperAdminSupport", "SuperAdminSystem", "SuperAdminSecurity", "SuperAdminSettings"],
   endpoints: () => ({}),
 });
 

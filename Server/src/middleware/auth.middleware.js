@@ -1,4 +1,7 @@
 const jwt = require("jsonwebtoken");
+const mongoose = require("mongoose");
+const crypto = require("crypto");
+const bcrypt = require("bcryptjs");
 const { User, Membership, Organization, Role, Department } = require("../model/auth");
 
 /**
@@ -29,7 +32,33 @@ const authenticate = async (req, res, next) => {
       process.env.JWT_SECRET || "fallback_secret_change_me"
     );
 
-    const user = await User.findById(decoded.userId);
+    const rawUserId = decoded.userId;
+    let user = null;
+
+    if (mongoose.Types.ObjectId.isValid(String(rawUserId || ""))) {
+      user = await User.findById(rawUserId);
+    } else if (
+      (decoded.role === "PLATFORM_ADMIN" ||
+        decoded.accountType === "PLATFORM_ADMIN") &&
+      isAdminEmail(String(rawUserId || ""))
+    ) {
+      const adminEmail = String(rawUserId).trim().toLowerCase();
+      user = await User.findOne({ email: adminEmail });
+      if (!user) {
+        const randomHash = await bcrypt.hash(
+          crypto.randomBytes(32).toString("hex"),
+          12
+        );
+        user = await User.create({
+          name: "Super Admin",
+          email: adminEmail,
+          passwordHash: randomHash,
+          emailVerifiedAt: new Date(),
+          isActive: true,
+          status: "ACTIVE",
+        });
+      }
+    }
 
     if (!user) {
       return res.status(401).json({

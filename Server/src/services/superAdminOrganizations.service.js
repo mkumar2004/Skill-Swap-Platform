@@ -548,8 +548,16 @@ async function updateOrganizationStatus({
           ? "ORGANIZATION_ACTIVATED"
           : "ORGANIZATION_STATUS_UPDATED";
 
+  const actorId = actor?._id || actor?.id || null;
+  if (!actorId) {
+    throw createHttpError(
+      "Authenticated Super Admin account has no database User ID; cannot record audit log actor.",
+      403
+    );
+  }
+
   await PlatformAuditLog.create({
-    actor: actor._id || actor.id,
+    actor: actorId,
     action: actionName,
     resourceType: "Organization",
     resourceId: org._id,
@@ -671,7 +679,13 @@ async function reviewOrganizationVerification({
   }
 
   const now = new Date();
-  const actorId = actor._id || actor.id;
+  const actorId = actor?._id || actor?.id || null;
+  if (!actorId) {
+    throw createHttpError(
+      "Authenticated Super Admin account has no database User ID; cannot record audit log actor.",
+      403
+    );
+  }
 
   const orgUpdate = {
     verificationStatus: nextStatus,
